@@ -19,10 +19,10 @@ Requiere Windows 10 u 11 de 64 bits.
 
 ## Qué hace
 
-- **Alertas y sonidos:** asigna audios propios (MP3, WAV, OGG, M4A, AAC, FLAC o WEBM hasta 30 MB) o los 6 sonidos integrados a regalos, follows, shares, likes, suscripciones y entradas. Incluye catálogo de regalos según tu región y control de rachas por regalo.
-- **Overlay de alertas:** página local transparente con token único para agregar como fuente de navegador en OBS Studio o TikTok LIVE Studio.
-- **Frasco de donaciones 2D:** los regalos caen con física (Matter.js) dentro de un frasco SVG con meta, alertas y ranking rotativo de donantes. Se puede usar como enlace de navegador o como ventana dedicada con fondo chroma (verde, azul, magenta, oscuro o transparente) para TikTok LIVE Studio.
-- **Voz del chat y regalos (TTS):** usa las voces locales de Windows por defecto y admite Fish Audio con tu propia API key. Trae filtros por rol, atenuación automática de sonidos al hablar (ducking), filtro anti-spam y borrado automático en cola si un moderador elimina el mensaje.
+- **Alertas y sonidos:** asigna audios propios (MP3, WAV, OGG, M4A, AAC, FLAC o WEBM hasta 30 MB) o los 6 sonidos integrados a regalos, follows, shares, likes, suscripciones y entradas. Incluye catálogo de regalos según tu región y control unificado de rachas por regalo.
+- **Overlay de alertas:** fuente de navegador local transparente con token único para OBS Studio o ventana dedicada con fondo chroma (verde, azul, magenta, oscuro o transparente) para TikTok LIVE Studio.
+- **Frasco de donaciones 2D:** los regalos caen con física (Matter.js) y fusión progresiva dentro de un frasco SVG con meta, burbuja de alerta y ranking rotativo de donantes. Funciona como fuente de navegador en OBS Studio o como ventana chroma dedicada para TikTok LIVE Studio.
+- **Voz del chat y regalos (TTS):** usa las voces locales de Windows por defecto y admite Fish Audio con tu propia API key (BYOK), explorador con voces favoritas (`★ Favoritas`), filtros por rol, atenuación automática de alertas al hablar (ducking real en OBS, LIVE Studio y el panel), filtro anti-spam y borrado automático en cola si un moderador elimina el mensaje.
 - **Privacidad y apariencia:** las sesiones de TikTok y claves de API se cifran localmente con DPAPI de Windows (`safeStorage`). El tema cambia solo entre claro y oscuro según la hora (oscuro de 20:00 a 07:00) o se fija manualmente.
 
 ![Frasco de donaciones](docs/jar.png)
@@ -35,12 +35,13 @@ Si usas la portable en un pendrive, crea una carpeta `tiktato-data` junto al `.e
 
 ## Desarrollo
 
-Requiere Node.js 22 o superior en Windows 10/11:
+Requiere Node.js 22 o superior (TypeScript + Preact + esbuild):
 
 ```bash
 git clone https://github.com/alvaro-salort/Tiktato.git
 cd Tiktato
 npm install
+npm run build
 npm test
 npm start
 ```
