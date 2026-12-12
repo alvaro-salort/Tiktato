@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TikTato Overlay</title>
+    <link rel="stylesheet" href="/overlay.css" />
+  </head>
+  <body>
+    <div id="stage" class="stage position-bottom">
+      <div id="status" class="status">Conectando…</div>
+
+      <div id="card" class="alert-card" aria-live="polite">
+        <div class="card-glow"></div>
+        <div class="avatar-wrap">
+          <img id="avatar" class="avatar" alt="" hidden />
+          <span id="avatarFallback" class="avatar-fallback">T</span>
+        </div>
+
+        <div class="card-main">
+          <div class="card-topline">
+            <span id="eventLabel" class="event-label">REGALO</span>
+            <span id="coins" class="coins"></span>
+          </div>
+          <div id="username" class="username">Alguien</div>
+          <div id="detail" class="detail">envió un regalo</div>
+          <div id="soundLine" class="sound-line">
+            <span class="sound-icon" aria-hidden="true">♪</span>
+            <span id="soundName" class="sound-name"></span>
+          </div>
+        </div>
+
+        <div id="giftWrap" class="gift-wrap" hidden>
+          <img id="giftImage" class="gift-image" alt="" hidden />
+        </div>
+
+        <div class="progress-track"><div id="progress" class="progress"></div></div>
+      </div>
+
+      <!-- Barra flotante auto-ocultable para TikTok LIVE Studio (Captura de ventana) -->
+      <div id="studioHud" class="studio-hud" hidden>
+        <span class="studio-hud-drag" title="Arrastrar ventana">
+          <span class="studio-drag-grip" aria-hidden="true">⋮⋮</span>
+          <span class="studio-hud-badge">LIVE STUDIO</span>
+        </span>
+        <div class="studio-hud-actions">
+          <button class="studio-bg-btn" data-bg="green" type="button" title="Fondo verde para Clave de color (Chroma Key)">
+            Verde
+          </button>
+          <button class="studio-bg-btn" data-bg="blue" type="button" title="Fondo azul para Clave de color">
+            Azul
+          </button>
+          <button class="studio-bg-btn" data-bg="magenta" type="button" title="Fondo magenta para Clave de color">
+            Magenta
+          </button>
+          <button class="studio-bg-btn" data-bg="dark" type="button" title="Fondo oscuro sólido">
+            Oscuro
+          </button>
+          <button class="studio-bg-btn" data-bg="transparent" type="button" title="Sin color de fondo">
+            Transparente
+          </button>
+          <button id="btnStudioTestAlert" class="studio-bg-btn studio-test-btn" type="button" title="Lanzar una alerta de prueba local">
+            Probar alerta
+          </button>
+          <button id="btnStudioClose" class="studio-close-btn" type="button" title="Cerrar ventana">
+            ✕ Cerrar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/overlay.js"></script>
+  </body>
+</html>

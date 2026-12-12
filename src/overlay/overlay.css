@@ -1,0 +1,500 @@
+:root {
+  --accent: #ff3d81;
+  --card-bg: rgba(10, 10, 18, 0.92);
+  --text: #fff7fb;
+  --muted: rgba(255, 247, 251, 0.68);
+  --duration: 5000ms;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text);
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ───────── MODO TIKTOK LIVE STUDIO (CHROMA / FONDO) ───────── */
+body.studio-bg-green {
+  background: #00b140 !important;
+}
+
+body.studio-bg-blue {
+  background: #0047bb !important;
+}
+
+body.studio-bg-magenta {
+  background: #ff00ff !important;
+}
+
+body.studio-bg-dark {
+  background: #140f0b !important;
+}
+
+/* En fondos chroma, evitar sangrado de color en los bordes de la tarjeta */
+body.studio-bg-green,
+body.studio-bg-blue,
+body.studio-bg-magenta {
+  --card-bg: #100e17;
+}
+
+body.studio-bg-green .alert-card,
+body.studio-bg-blue .alert-card,
+body.studio-bg-magenta .alert-card {
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.stage {
+  position: relative;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 34px;
+}
+
+.stage.position-top {
+  align-items: flex-start;
+}
+
+.status {
+  position: absolute;
+  top: 16px;
+  left: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: rgba(10, 10, 16, 0.86);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 260ms ease;
+  z-index: 20;
+}
+
+.status::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status.is-visible {
+  opacity: 1;
+}
+
+.status.is-error {
+  color: #ff7b85;
+}
+
+.status.is-live {
+  color: #4be2a0;
+}
+
+.alert-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) 92px;
+  align-items: center;
+  gap: 16px;
+  width: min(720px, calc(100vw - 68px));
+  min-height: 116px;
+  padding: 18px 20px 18px 18px;
+  border: 1px solid color-mix(in srgb, var(--accent) 48%, transparent);
+  border-radius: 22px;
+  background:
+    linear-gradient(110deg, color-mix(in srgb, var(--accent) 18%, transparent), transparent 48%),
+    var(--card-bg);
+  box-shadow:
+    0 24px 70px rgba(0, 0, 0, 0.55),
+    0 0 48px color-mix(in srgb, var(--accent) 18%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  opacity: 0;
+  overflow: hidden;
+  transform: translateY(26px) scale(0.96);
+  transition: opacity 240ms ease, transform 320ms cubic-bezier(0.2, 0.9, 0.2, 1);
+}
+
+.stage.position-top .alert-card {
+  transform: translateY(-26px) scale(0.96);
+}
+
+.alert-card.show {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.stage.position-top .alert-card.show {
+  transform: translateY(0) scale(1);
+}
+
+.card-glow {
+  position: absolute;
+  top: -90px;
+  left: 22%;
+  width: 55%;
+  height: 150px;
+  border-radius: 50%;
+  background: var(--accent);
+  filter: blur(72px);
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.avatar-wrap {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 70px;
+  height: 70px;
+  border: 2px solid color-mix(in srgb, var(--accent) 60%, white 10%);
+  border-radius: 50%;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--accent) 70%, #000), #151522);
+  box-shadow: 0 8px 28px color-mix(in srgb, var(--accent) 30%, transparent);
+  overflow: hidden;
+}
+
+.avatar {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.avatar-fallback {
+  color: #fff;
+  font-size: 27px;
+  font-weight: 850;
+}
+
+.card-main {
+  min-width: 0;
+}
+
+.card-topline {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 3px;
+}
+
+.event-label {
+  display: inline-flex;
+  align-items: center;
+  min-height: 19px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: color-mix(in srgb, var(--accent) 86%, white);
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: 0.13em;
+}
+
+.coins {
+  color: #ffd166;
+  font-size: 10px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+
+.username {
+  overflow: hidden;
+  color: #fff;
+  font-size: clamp(20px, 2.6vw, 29px);
+  font-weight: 850;
+  letter-spacing: -0.025em;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+
+.detail {
+  overflow: hidden;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail strong {
+  color: color-mix(in srgb, var(--accent) 70%, white);
+  font-weight: 750;
+}
+
+.sound-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  color: color-mix(in srgb, var(--accent) 72%, white);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.sound-icon {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  font-size: 9px;
+  flex-shrink: 0;
+}
+
+.sound-name {
+  overflow: hidden;
+  max-width: 320px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gift-wrap {
+  display: grid;
+  place-items: center;
+  width: 90px;
+  height: 90px;
+  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
+  border-radius: 18px;
+  background:
+    radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--accent) 24%, transparent), transparent 65%),
+    rgba(255, 255, 255, 0.035);
+}
+
+.gift-image {
+  max-width: 76px;
+  max-height: 76px;
+  object-fit: contain;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.4));
+}
+
+.progress-track {
+  position: absolute;
+  right: 20px;
+  bottom: 9px;
+  left: 20px;
+  height: 2px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+.progress {
+  width: 0;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, var(--accent), color-mix(in srgb, var(--accent) 40%, #fff));
+  opacity: 0.85;
+}
+
+.alert-card.show .progress {
+  animation: progress var(--duration) linear forwards;
+}
+
+.alert-card.type-follow .gift-wrap,
+.alert-card.type-share .gift-wrap,
+.alert-card.type-like .gift-wrap,
+.alert-card.type-subscribe .gift-wrap,
+.alert-card.type-join .gift-wrap,
+.alert-card.type-chat .gift-wrap,
+.alert-card.type-event .gift-wrap {
+  display: none;
+}
+
+.alert-card.no-gift,
+.alert-card.type-follow,
+.alert-card.type-share,
+.alert-card.type-like,
+.alert-card.type-subscribe,
+.alert-card.type-join,
+.alert-card.type-chat,
+.alert-card.type-event {
+  grid-template-columns: 74px minmax(0, 1fr);
+}
+
+@keyframes progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+/* ───────── BARRA FLOTANTE TIKTOK LIVE STUDIO ───────── */
+.studio-hud {
+  position: fixed;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 6px 12px;
+  border-radius: 20px;
+  background: rgba(20, 16, 22, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  z-index: 120;
+  pointer-events: auto;
+  opacity: 0;
+  transition: opacity 200ms ease-out;
+  -webkit-app-region: drag;
+}
+
+body:hover .studio-hud,
+.studio-hud:hover,
+.studio-hud:focus-within,
+.studio-hud.is-peeking {
+  opacity: 1;
+}
+
+.studio-hud-drag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: grab;
+  -webkit-app-region: drag;
+}
+
+.studio-drag-grip {
+  font-size: 11px;
+  line-height: 1;
+  letter-spacing: -1px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.studio-hud-badge {
+  font-size: 9px;
+  font-weight: 850;
+  letter-spacing: 0.14em;
+  padding: 3px 8px;
+  border-radius: 9999px;
+  background: rgba(16, 165, 151, 0.35);
+  color: #ffffff;
+}
+
+.studio-hud-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  -webkit-app-region: no-drag;
+}
+
+.studio-bg-btn,
+.studio-close-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+  padding: 4px 10px;
+  border-radius: 9999px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  transition: background 140ms, border-color 140ms;
+}
+
+.studio-bg-btn.is-active,
+.studio-bg-btn:hover {
+  background: rgba(255, 255, 255, 0.24);
+  border-color: rgba(255, 255, 255, 0.48);
+}
+
+.studio-test-btn {
+  border-color: color-mix(in srgb, var(--accent) 55%, rgba(255, 255, 255, 0.2));
+  background: color-mix(in srgb, var(--accent) 26%, rgba(255, 255, 255, 0.06));
+}
+
+.studio-test-btn:hover {
+  background: color-mix(in srgb, var(--accent) 44%, rgba(255, 255, 255, 0.08));
+}
+
+.studio-close-btn {
+  color: #ff8a9b;
+  border-color: rgba(255, 107, 129, 0.38);
+  background: rgba(255, 107, 129, 0.14);
+}
+
+.studio-close-btn:hover {
+  color: #ffffff;
+  background: rgba(255, 77, 109, 0.55);
+  border-color: rgba(255, 107, 129, 0.75);
+}
+
+@media (max-width: 560px) {
+  .stage {
+    padding: 18px;
+  }
+
+  .alert-card {
+    grid-template-columns: 56px minmax(0, 1fr) 64px;
+    gap: 11px;
+    width: calc(100vw - 36px);
+    min-height: 96px;
+    padding: 13px 14px;
+    border-radius: 16px;
+  }
+
+  .alert-card.no-gift,
+  .alert-card.type-follow,
+  .alert-card.type-share,
+  .alert-card.type-like,
+  .alert-card.type-subscribe,
+  .alert-card.type-join,
+  .alert-card.type-chat,
+  .alert-card.type-event {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .avatar-wrap {
+    width: 54px;
+    height: 54px;
+  }
+
+  .gift-wrap {
+    width: 62px;
+    height: 62px;
+    border-radius: 13px;
+  }
+
+  .gift-image {
+    max-width: 52px;
+    max-height: 52px;
+  }
+
+  .username {
+    font-size: 20px;
+  }
+}

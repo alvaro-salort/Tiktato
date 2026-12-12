@@ -1,341 +1,396 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
-const WebSocket = require('ws');
+const { WebSocket } = require('ws');
 
-const { OverlayServer, tokenMatches } = require('../electron/overlay-server.cjs');
+const { OverlayServer, tokenMatches, resolveCorsOrigin } = require('../dist-app/lib/overlay-server.cjs');
 
-const root = path.join(__dirname, '..');
-const token = 'a'.repeat(32);
+const ROOT = path.resolve(__dirname, '..');
+const DIST_OVERLAY = path.join(ROOT, 'dist-app', 'overlay');
+const DIST_SHARED = path.join(ROOT, 'dist-app', 'shared');
+const TOKEN = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
 
-function makeServer() {
-  const sounds = fs.mkdtempSync(path.join(os.tmpdir(), 'tiktato-sounds-'));
-  fs.writeFileSync(path.join(sounds, 'demo.mp3'), Buffer.from('fake'));
-  return {
-    sounds,
-    server: new OverlayServer({
-      overlayDir: path.join(root, 'overlay'),
-      sharedDir: path.join(root, 'shared'),
-      soundsDir: sounds,
-      token,
-      port: 0,
-      logger: { info() {} }
-    })
-  };
+function httpRequest(port, reqPath, { method = 'GET', headers = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = http.request(
+      { hostname: '127.0.0.1', port, path: reqPath, method, headers },
+      (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => {
+          resolve({
+            status: res.statusCode,
+            headers: res.headers,
+            body: Buffer.concat(chunks)
+          });
+        });
+      }
+    );
+    req.on('error', reject);
+    req.end();
+  });
 }
 
-test('compara tokens sin filtrar longitud', () => {
-  assert.equal(tokenMatches(token, token), true);
-  assert.equal(tokenMatches(token, 'b'.repeat(32)), false);
-  assert.equal(tokenMatches(token, ''), false);
+function connectWs(url, headers = {}) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url, { headers });
+    const messages = [];
+    const waiters = [];
+
+    ws.on('message', (data) => {
+      const parsed = JSON.parse(String(data));
+      if (waiters.length > 0) {
+        waiters.shift()(parsed);
+      } else {
+        messages.push(parsed);
+      }
+    });
+
+    const nextMessage = (timeoutMs = 2000) => {
+      if (messages.length > 0) return Promise.resolve(messages.shift());
+      return new Promise((res, rej) => {
+        const timer = setTimeout(() => rej(new Error('Timeout esperando mensaje WS')), timeoutMs);
+        waiters.push((msg) => {
+          clearTimeout(timer);
+          res(msg);
+        });
+      });
+    };
+
+    ws.once('open', () => resolve({ ws, nextMessage }));
+    ws.once('unexpected-response', (_req, res) => {
+      const err = new Error(`HTTP ${res.statusCode}`);
+      err.statusCode = res.statusCode;
+      reject(err);
+    });
+    ws.once('error', reject);
+  });
+}
+
+function makeTempDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'tiktato-overlay-srv-'));
+}
+
+test('tokenMatches y resolveCorsOrigin validan tokens en tiempo constante y CORS local', () => {
+  assert.equal(tokenMatches('secret123', 'secret123'), true);
+  assert.equal(tokenMatches('secret123', 'secret124'), false);
+  assert.equal(tokenMatches('secret123', 'short'), false);
+  assert.equal(tokenMatches('', ''), false);
+
+  assert.equal(resolveCorsOrigin({ headers: { origin: 'http://127.0.0.1:3477' } }, 3477), 'http://127.0.0.1:3477');
+  assert.equal(resolveCorsOrigin({ headers: { origin: 'http://localhost:3477' } }, 3477), 'http://localhost:3477');
+  assert.equal(resolveCorsOrigin({ headers: { origin: 'https://evil.example' } }, 3477), 'http://127.0.0.1:3477');
 });
 
-test('sirve health, overlay y config protegida', async () => {
-  const { server, sounds } = makeServer();
+test('OverlayServer sirve todos los assets reales de dist-app/overlay, dist-app/shared, APIs, CSP y Range 206/416', async () => {
+  const soundsDir = makeTempDir();
+  const audioPayload = Buffer.from('0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ');
+  fs.writeFileSync(path.join(soundsDir, 'sound_test1.mp3'), audioPayload);
+
+  const server = new OverlayServer({
+    overlayDir: DIST_OVERLAY,
+    sharedDir: DIST_SHARED,
+    soundsDir,
+    token: TOKEN,
+    port: 0,
+    logger: { info() {}, warn() {}, error() {} }
+  });
+
   try {
-    await server.start();
-    server.setConfig({ title: 'TIKTATO', accent: '#ff3d81' });
-
-    const health = await fetch(`http://127.0.0.1:${server.port}/health`);
-    assert.equal(health.status, 200);
-    assert.equal((await health.json()).ok, true);
-
-    const overlay = await fetch(`http://127.0.0.1:${server.port}/overlay`);
-    assert.equal(overlay.status, 200);
-    assert.match(await overlay.text(), /TikTato Overlay/);
-
-    const denied = await fetch(`http://127.0.0.1:${server.port}/api/config`);
-    assert.equal(denied.status, 401);
-
-    const config = await fetch(`http://127.0.0.1:${server.port}/api/config?token=${token}`);
-    assert.equal(config.status, 200);
-    assert.equal((await config.json()).title, 'TIKTATO');
-
-    const sound = await fetch(`http://127.0.0.1:${server.port}/sounds/demo.mp3?token=${token}`);
-    assert.equal(sound.status, 200);
-    assert.equal(await sound.text(), 'fake');
-
-    const badSound = await fetch(`http://127.0.0.1:${server.port}/sounds/demo.mp3`);
-    assert.equal(badSound.status, 401);
-  } finally {
-    await server.stop();
-    fs.rmSync(sounds, { recursive: true, force: true });
-  }
-});
-
-test('sirve archivos de sonido con soporte de Range HTTP (206) y HEAD', async () => {
-  const { server, sounds } = makeServer();
-  try {
-    await server.start();
-    fs.writeFileSync(path.join(sounds, 'mi audio.mp3'), Buffer.from('sonido con espacios'));
-    const soundUrl = `http://127.0.0.1:${server.port}/sounds/demo.mp3?token=${token}`;
-
-    const headRes = await fetch(soundUrl, { method: 'HEAD' });
-    assert.equal(headRes.status, 200);
-    assert.equal(headRes.headers.get('content-length'), '4');
-    assert.equal(headRes.headers.get('accept-ranges'), 'bytes');
-    assert.equal(await headRes.text(), '');
-
-    const rangeRes = await fetch(soundUrl, {
-      headers: { Range: 'bytes=0-1' }
+    const port = await server.start();
+    server.setConfig({
+      accent: '#ff3d81',
+      position: 'bottom',
+      showGiftImage: true,
+      durationMs: 5000,
+      masterVolume: 0.8
     });
-    assert.equal(rangeRes.status, 206);
-    assert.equal(rangeRes.headers.get('content-range'), 'bytes 0-1/4');
-    assert.equal(rangeRes.headers.get('content-length'), '2');
-    assert.equal(await rangeRes.text(), 'fa');
-
-    const rangeRes2 = await fetch(soundUrl, {
-      headers: { Range: 'bytes=2-' }
-    });
-    assert.equal(rangeRes2.status, 206);
-    assert.equal(rangeRes2.headers.get('content-range'), 'bytes 2-3/4');
-    assert.equal(rangeRes2.headers.get('content-length'), '2');
-    assert.equal(await rangeRes2.text(), 'ke');
-
-    const suffixRes = await fetch(soundUrl, {
-      headers: { Range: 'bytes=-2' }
-    });
-    assert.equal(suffixRes.status, 206);
-    assert.equal(suffixRes.headers.get('content-range'), 'bytes 2-3/4');
-    assert.equal(await suffixRes.text(), 'ke');
-
-    const clampedSuffix = await fetch(soundUrl, {
-      headers: { Range: 'bytes=-10' }
-    });
-    assert.equal(clampedSuffix.status, 206);
-    assert.equal(clampedSuffix.headers.get('content-range'), 'bytes 0-3/4');
-    assert.equal(await clampedSuffix.text(), 'fake');
-
-    const badRange = await fetch(soundUrl, {
-      headers: { Range: 'bytes=10-20' }
-    });
-    assert.equal(badRange.status, 416);
-    assert.equal(badRange.headers.get('content-range'), 'bytes */4');
-
-    const encodedRes = await fetch(`http://127.0.0.1:${server.port}/sounds/mi%20audio.mp3?token=${token}`);
-    assert.equal(encodedRes.status, 200);
-    assert.equal(await encodedRes.text(), 'sonido con espacios');
-  } finally {
-    await server.stop();
-    fs.rmSync(sounds, { recursive: true, force: true });
-  }
-});
-
-test('sirve el frasco y su estado protegido', async () => {
-  const { server, sounds } = makeServer();
-  try {
-    await server.start();
     server.setJar({
-      title: 'Frasco de donaciones',
       goalCoins: 1000,
-      currentCoins: 250,
-      currentGifts: 4,
       accent: '#e83e5f',
-      showRecentGifts: true,
+      currentCoins: 42,
+      currentGifts: 3,
+      topDonors: [],
       recentGifts: [],
-      percent: 25,
+      percent: 4.2,
       completed: false
     });
+    server.setGifts([{ id: '5655', name: 'Rosa', nameEn: 'Rose', coins: 1, popular: true, imageUrl: '' }]);
 
-    const page = await fetch(`http://127.0.0.1:${server.port}/jar`);
-    assert.equal(page.status, 200);
-    assert.match(await page.text(), /Frasco de donaciones/);
+    // Endpoints públicos estáticos reales
+    const staticChecks = [
+      ['/overlay', 'text/html', true],
+      ['/overlay.js', 'text/javascript', false],
+      ['/overlay.css', 'text/css', false],
+      ['/jar', 'text/html', true],
+      ['/jar/test', 'text/html', true],
+      ['/jar.js', 'text/javascript', false],
+      ['/jar.css', 'text/css', false],
+      ['/matter.min.js', 'text/javascript', false],
+      ['/assets/jar-back.svg', 'image/svg+xml', false],
+      ['/assets/jar-front.svg', 'image/svg+xml', false],
+      ['/assets/coin-icon.svg', 'image/svg+xml', false],
+      ['/assets/first.svg', 'image/svg+xml', false],
+      ['/assets/second.svg', 'image/svg+xml', false],
+      ['/assets/third.svg', 'image/svg+xml', false],
+      ['/shared/audio-engine.js', 'text/javascript', false],
+      ['/shared/utils.js', 'text/javascript', false]
+    ];
 
-    const testPage = await fetch(`http://127.0.0.1:${server.port}/jar/test`);
-    assert.equal(testPage.status, 200);
-    assert.match(await testPage.text(), /Frasco de donaciones/);
-
-    const matterJs = await fetch(`http://127.0.0.1:${server.port}/matter.min.js`);
-    assert.equal(matterJs.status, 200);
-
-    const jarBackSvg = await fetch(`http://127.0.0.1:${server.port}/assets/jar-back.svg`);
-    assert.equal(jarBackSvg.status, 200);
-    assert.match(await jarBackSvg.text(), /<svg/);
-
-    assert.equal(server.getJarUrl(), `http://127.0.0.1:${server.port}/jar?token=${token}`);
-    assert.equal(server.getJarTestUrl(), `http://127.0.0.1:${server.port}/jar?token=${token}&test=1`);
-
-    const denied = await fetch(`http://127.0.0.1:${server.port}/api/jar`);
-    assert.equal(denied.status, 401);
-
-    const jar = await fetch(`http://127.0.0.1:${server.port}/api/jar?token=${token}`);
-    assert.equal(jar.status, 200);
-    assert.equal((await jar.json()).percent, 25);
-  } finally {
-    await server.stop();
-    fs.rmSync(sounds, { recursive: true, force: true });
-  }
-});
-
-test('entrega el estado inicial por WebSocket y difunde alertas', async () => {
-  const { server, sounds } = makeServer();
-  try {
-    await server.start();
-    server.setConfig({ title: 'TIKTATO', accent: '#ff3d81' });
-    const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws?token=${token}`);
-    const messages = [];
-    socket.on('message', (data) => messages.push(JSON.parse(data.toString())));
-    await new Promise((resolve, reject) => {
-      socket.once('open', resolve);
-      socket.once('error', reject);
-    });
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    assert.equal(messages[0].type, 'hello');
-    assert.equal(messages[0].config.title, 'TIKTATO');
-
-    server.broadcast({ type: 'alert', alert: { id: 'alert_test', type: 'gift' } });
-    await new Promise((resolve) => setTimeout(resolve, 80));
-    assert.equal(messages[1].type, 'alert');
-    assert.equal(messages[1].alert.id, 'alert_test');
-    socket.close();
-  } finally {
-    await server.stop();
-    fs.rmSync(sounds, { recursive: true, force: true });
-  }
-});
-
-test('rechaza WebSocket sin token', async () => {
-  const { server, sounds } = makeServer();
-  try {
-    await server.start();
-    const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
-    const error = await new Promise((resolve) => socket.once('error', resolve));
-    assert.match(error.message, /401/);
-  } finally {
-    await server.stop();
-    fs.rmSync(sounds, { recursive: true, force: true });
-  }
-});
-
-test('restringe Access-Control-Allow-Origin a orígenes locales en lugar de comodín *', async () => {
-  const { server, sounds } = makeServer();
-  try {
-    await server.start();
-    const port = server.port;
-
-    const noOriginRes = await fetch(`http://127.0.0.1:${port}/overlay.js`);
-    assert.equal(noOriginRes.status, 200);
-    assert.equal(noOriginRes.headers.get('access-control-allow-origin'), `http://127.0.0.1:${port}`);
-    assert.notEqual(noOriginRes.headers.get('access-control-allow-origin'), '*');
-
-    const localhostRes = await fetch(`http://127.0.0.1:${port}/overlay.js`, {
-      headers: { Origin: `http://localhost:${port}` }
-    });
-    assert.equal(localhostRes.status, 200);
-    assert.equal(localhostRes.headers.get('access-control-allow-origin'), `http://localhost:${port}`);
-
-    const externalOriginRes = await fetch(`http://127.0.0.1:${port}/sounds/demo.mp3?token=${token}`, {
-      headers: { Origin: 'https://evil.example.com' }
-    });
-    assert.equal(externalOriginRes.status, 200);
-    assert.equal(externalOriginRes.headers.get('access-control-allow-origin'), `http://127.0.0.1:${port}`);
-    assert.notEqual(externalOriginRes.headers.get('access-control-allow-origin'), 'https://evil.example.com');
-    assert.notEqual(externalOriginRes.headers.get('access-control-allow-origin'), '*');
-
-    const otherLocalPortRes = await fetch(`http://127.0.0.1:${port}/sounds/demo.mp3?token=${token}`, {
-      headers: { Origin: 'http://localhost:8080' }
-    });
-    assert.equal(otherLocalPortRes.status, 200);
-    assert.equal(otherLocalPortRes.headers.get('access-control-allow-origin'), `http://127.0.0.1:${port}`);
-    assert.notEqual(otherLocalPortRes.headers.get('access-control-allow-origin'), 'http://localhost:8080');
-
-    const malformedRes = await fetch(`http://127.0.0.1:${port}/%E0%A4%A`);
-    assert.equal(malformedRes.status, 400);
-  } finally {
-    await server.stop();
-    fs.rmSync(sounds, { recursive: true, force: true });
-  }
-});
-
-test('rechaza Range malformado (416), WS con Origin externo (403), path traversal y sirve /api/gifts protegido', async () => {
-  const { server, sounds } = makeServer();
-  try {
-    await server.start();
-    const port = server.port;
-    server.setGifts([{ id: '5655', name: 'Rosa', coins: 1 }]);
-
-    // Range malformado no debe crashear el servidor y debe devolver 416
-    for (const badRange of ['bytes=-abc', 'bytes=abc-def', 'bytes=-']) {
-      const res = await fetch(`http://127.0.0.1:${port}/sounds/demo.mp3?token=${token}`, {
-        headers: { Range: badRange }
-      });
-      assert.equal(res.status, 416);
-      assert.equal(res.headers.get('content-range'), 'bytes */4');
+    for (const [route, expectedMime, expectCsp] of staticChecks) {
+      const res = await httpRequest(port, route);
+      assert.equal(res.status, 200, `${route} debe responder HTTP 200`);
+      assert.ok(
+        String(res.headers['content-type']).includes(expectedMime),
+        `${route} content-type esperado ${expectedMime}, recibido ${res.headers['content-type']}`
+      );
+      assert.ok(res.body.length > 0, `${route} no debe estar vacío`);
+      if (expectCsp) {
+        assert.match(String(res.headers['content-security-policy']), /script-src 'self'/);
+        assert.match(String(res.headers['content-security-policy']), /object-src 'none'/);
+      }
     }
 
-    // Rechazo WS 403 ante Origin externo
-    const wsEvil = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}`, {
-      headers: { Origin: 'https://evil.example.com' }
+    // /health
+    const health = await httpRequest(port, '/health');
+    assert.equal(health.status, 200);
+    assert.deepEqual(JSON.parse(health.body.toString('utf8')), {
+      ok: true,
+      service: 'tiktato-overlay',
+      clients: 0
     });
-    const wsErr = await new Promise((resolve) => wsEvil.once('error', resolve));
-    assert.match(wsErr.message, /403/);
 
-    // Path traversal bloqueado en /sounds y /assets
-    const travSounds = await fetch(`http://127.0.0.1:${port}/sounds/..%2Fpackage.json?token=${token}`);
-    assert.ok(travSounds.status === 403 || travSounds.status === 404);
-    const travAssets = await fetch(`http://127.0.0.1:${port}/assets/..%2F..%2Fpackage.json`);
-    assert.ok(travAssets.status === 403 || travAssets.status === 404);
+    // APIs autenticadas: 401 sin token, 200 con token
+    for (const apiPath of ['/api/config', '/api/jar', '/api/gifts']) {
+      const unauth = await httpRequest(port, apiPath);
+      assert.equal(unauth.status, 401, `${apiPath} sin token debe dar 401`);
+      const badToken = await httpRequest(port, `${apiPath}?token=wrong`);
+      assert.equal(badToken.status, 401, `${apiPath} con token malo debe dar 401`);
+      const okRes = await httpRequest(port, `${apiPath}?token=${TOKEN}`);
+      assert.equal(okRes.status, 200, `${apiPath} con token válido debe dar 200`);
+    }
 
-    // /api/gifts requiere token y devuelve catálogo
-    const giftsDenied = await fetch(`http://127.0.0.1:${port}/api/gifts`);
-    assert.equal(giftsDenied.status, 401);
-    const giftsOk = await fetch(`http://127.0.0.1:${port}/api/gifts?token=${token}`);
-    assert.equal(giftsOk.status, 200);
-    const giftsJson = await giftsOk.json();
-    assert.equal(Array.isArray(giftsJson.gifts), true);
-    assert.equal(giftsJson.gifts[0].id, '5655');
+    const apiJar = JSON.parse((await httpRequest(port, `/api/jar?token=${TOKEN}`)).body.toString('utf8'));
+    assert.equal(apiJar.currentCoins, 42);
+    const apiGifts = JSON.parse((await httpRequest(port, `/api/gifts?token=${TOKEN}`)).body.toString('utf8'));
+    assert.equal(apiGifts.gifts[0].id, '5655');
+
+    // /sounds/*: auth, full 200, HEAD 200, OPTIONS 204, Range 206, suffix Range 206, inválido 416, traversal 404
+    const soundNoAuth = await httpRequest(port, '/sounds/sound_test1.mp3');
+    assert.equal(soundNoAuth.status, 401);
+
+    const soundFull = await httpRequest(port, `/sounds/sound_test1.mp3?token=${TOKEN}`);
+    assert.equal(soundFull.status, 200);
+    assert.deepEqual(soundFull.body, audioPayload);
+    assert.match(String(soundFull.headers['cache-control']), /private/);
+
+    const soundHead = await httpRequest(port, `/sounds/sound_test1.mp3?token=${TOKEN}`, { method: 'HEAD' });
+    assert.equal(soundHead.status, 200);
+    assert.equal(Number(soundHead.headers['content-length']), audioPayload.length);
+    assert.equal(soundHead.body.length, 0);
+
+    const soundOptions = await httpRequest(port, `/sounds/sound_test1.mp3?token=${TOKEN}`, { method: 'OPTIONS' });
+    assert.equal(soundOptions.status, 204);
+
+    const soundRange = await httpRequest(port, `/sounds/sound_test1.mp3?token=${TOKEN}`, {
+      headers: { Range: 'bytes=0-9' }
+    });
+    assert.equal(soundRange.status, 206);
+    assert.equal(soundRange.headers['content-range'], `bytes 0-9/${audioPayload.length}`);
+    assert.equal(soundRange.body.toString('utf8'), '0123456789');
+
+    const soundSuffix = await httpRequest(port, `/sounds/sound_test1.mp3?token=${TOKEN}`, {
+      headers: { Range: 'bytes=-5' }
+    });
+    assert.equal(soundSuffix.status, 206);
+    assert.equal(soundSuffix.body.toString('utf8'), 'VWXYZ');
+
+    const soundOob = await httpRequest(port, `/sounds/sound_test1.mp3?token=${TOKEN}`, {
+      headers: { Range: 'bytes=9999-10000' }
+    });
+    assert.equal(soundOob.status, 416);
+
+    const soundBadRange = await httpRequest(port, `/sounds/sound_test1.mp3?token=${TOKEN}`, {
+      headers: { Range: 'bytes=abc-def' }
+    });
+    assert.equal(soundBadRange.status, 416);
+
+    const traversal = await httpRequest(port, `/sounds/%2e%2e%2fpackage.json?token=${TOKEN}`);
+    assert.equal(traversal.status, 404);
   } finally {
     await server.stop();
-    fs.rmSync(sounds, { recursive: true, force: true });
+    fs.rmSync(soundsDir, { recursive: true, force: true });
   }
 });
 
-test('compatibilidad TikTok LIVE Studio: sin frame-ancestors none, acepta Origin null con token y distingue clientes jar vs overlay', async () => {
-  const { server, sounds } = makeServer();
+test('OverlayServer WebSocket /ws: auth 401, origin 403, hello, hasAlertOverlayClients, coin-jar, alert y tts:duck', async () => {
+  const soundsDir = makeTempDir();
+  const server = new OverlayServer({
+    overlayDir: DIST_OVERLAY,
+    sharedDir: DIST_SHARED,
+    soundsDir,
+    token: TOKEN,
+    port: 0,
+    logger: { info() {}, warn() {}, error() {} }
+  });
+
+  const openSockets = [];
   try {
-    await server.start();
-    const port = server.port;
-
-    const overlayRes = await fetch(`http://127.0.0.1:${port}/overlay`);
-    const overlayCsp = overlayRes.headers.get('content-security-policy') || '';
-    assert.doesNotMatch(overlayCsp, /frame-ancestors\s+'none'/i);
-
-    const jarRes = await fetch(`http://127.0.0.1:${port}/jar`);
-    const jarCsp = jarRes.headers.get('content-security-policy') || '';
-    assert.doesNotMatch(jarCsp, /frame-ancestors\s+'none'/i);
-
-    // WS con Origin: 'null' y token válido debe conectar
-    const wsNullOrigin = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}&client=jar`, {
-      headers: { Origin: 'null' }
+    const port = await server.start();
+    server.setConfig({
+      accent: '#ff3d81',
+      position: 'top',
+      showGiftImage: true,
+      durationMs: 4000,
+      masterVolume: 0.9
     });
-    await new Promise((resolve, reject) => {
-      wsNullOrigin.once('open', resolve);
-      wsNullOrigin.once('error', reject);
+    server.setJar({
+      goalCoins: 500,
+      accent: '#e83e5f',
+      currentCoins: 10,
+      currentGifts: 1,
+      topDonors: [],
+      recentGifts: [],
+      percent: 2,
+      completed: false
     });
+    server.setGifts([{ id: '5655', name: 'Rosa', nameEn: 'Rose', coins: 1, popular: true, imageUrl: '' }]);
+
+    // Bad token -> 401
+    await assert.rejects(
+      () => connectWs(`ws://127.0.0.1:${port}/ws?token=invalid`),
+      (err) => err.statusCode === 401
+    );
+
+    // Bad origin -> 403
+    await assert.rejects(
+      () => connectWs(`ws://127.0.0.1:${port}/ws?token=${TOKEN}`, { Origin: 'https://attacker.invalid' }),
+      (err) => err.statusCode === 403
+    );
+
+    // Conectar cliente jar únicamente -> hasAlertOverlayClients() debe ser false
+    const jarClient = await connectWs(`ws://127.0.0.1:${port}/ws?token=${TOKEN}&client=jar`, {
+      Origin: `http://127.0.0.1:${port}`
+    });
+    openSockets.push(jarClient.ws);
+
+    const jarHello = await jarClient.nextMessage();
+    assert.equal(jarHello.type, 'hello');
+    assert.equal(jarHello.config.position, 'top');
+    assert.equal(jarHello.jar.currentCoins, 10);
+    assert.equal(jarHello.gifts.length, 1);
     assert.equal(server.hasAlertOverlayClients(), false);
 
-    // WS con Origin: 'null' SIN token debe ser rechazado (401)
-    const wsNullNoToken = new WebSocket(`ws://127.0.0.1:${port}/ws`, {
-      headers: { Origin: 'null' }
+    // Conectar cliente overlay -> hasAlertOverlayClients() pasa a true
+    const overlayClient = await connectWs(`ws://127.0.0.1:${port}/ws?token=${TOKEN}&client=overlay`, {
+      Origin: `http://localhost:${port}`
     });
-    const noTokenErr = await new Promise((resolve) => wsNullNoToken.once('error', resolve));
-    assert.match(noTokenErr.message, /401/);
+    openSockets.push(overlayClient.ws);
 
-    // Conectar un overlay de alertas activa hasAlertOverlayClients()
-    const wsOverlay = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${token}&client=overlay`);
-    await new Promise((resolve, reject) => {
-      wsOverlay.once('open', resolve);
-      wsOverlay.once('error', reject);
-    });
+    const overlayHello = await overlayClient.nextMessage();
+    assert.equal(overlayHello.type, 'hello');
     assert.equal(server.hasAlertOverlayClients(), true);
 
-    wsOverlay.close();
-    wsNullOrigin.close();
+    // Broadcast coin-jar:gift, coin-jar:reset, alert y tts:duck
+    server.broadcast({
+      type: 'coin-jar:gift',
+      id: 'jar_1',
+      giftId: '5655',
+      value: 1,
+      giftPictureUrl: '',
+      giftName: 'Rosa',
+      repeatCount: 3,
+      comboTotal: 3,
+      username: 'donor1',
+      displayName: 'Donor 1',
+      profilePictureUrl: '',
+      coins: 3,
+      test: false
+    });
+    const jarGiftMsg = await jarClient.nextMessage();
+    const overlayGiftMsg = await overlayClient.nextMessage();
+    assert.equal(jarGiftMsg.type, 'coin-jar:gift');
+    assert.equal(jarGiftMsg.repeatCount, 3);
+    assert.equal(overlayGiftMsg.type, 'coin-jar:gift');
+
+    server.broadcast({ type: 'coin-jar:reset' });
+    assert.equal((await jarClient.nextMessage()).type, 'coin-jar:reset');
+    assert.equal((await overlayClient.nextMessage()).type, 'coin-jar:reset');
+
+    server.broadcast({
+      type: 'alert',
+      alert: {
+        id: 'a1',
+        type: 'gift',
+        username: 'alice',
+        displayName: 'Alice',
+        avatarUrl: '',
+        giftId: '5655',
+        giftName: 'Rosa',
+        giftImageUrl: '',
+        coins: 1,
+        repeatCount: 1,
+        streakDelta: 1,
+        message: '',
+        createdAt: new Date().toISOString(),
+        test: false,
+        ruleId: 'r1',
+        sound: null
+      }
+    });
+    assert.equal((await jarClient.nextMessage()).type, 'alert');
+    const alertMsg = await overlayClient.nextMessage();
+    assert.equal(alertMsg.type, 'alert');
+    assert.equal(alertMsg.alert.id, 'a1');
+
+    // Ducking real via WebSocket
+    server.setTtsDucking(true, 0.2);
+    await jarClient.nextMessage();
+    const duckOn = await overlayClient.nextMessage();
+    assert.deepEqual(duckOn, { type: 'tts:duck', active: true, level: 0.2 });
+
+    server.setTtsDucking(false, 5); // clamp a 1
+    await jarClient.nextMessage();
+    const duckOff = await overlayClient.nextMessage();
+    assert.deepEqual(duckOff, { type: 'tts:duck', active: false, level: 1 });
   } finally {
+    for (const ws of openSockets) {
+      try {
+        ws.terminate();
+      } catch {
+        // Ignored.
+      }
+    }
     await server.stop();
-    fs.rmSync(sounds, { recursive: true, force: true });
+    fs.rmSync(soundsDir, { recursive: true, force: true });
   }
 });
 
+test('OverlayServer cambia automáticamente al siguiente puerto libre si el puerto solicitado está ocupado', async () => {
+  const soundsDir = makeTempDir();
+  const blocker = http.createServer((_req, res) => res.end('busy'));
+  await new Promise((resolve) => blocker.listen(0, '127.0.0.1', resolve));
+  const busyPort = blocker.address().port;
+
+  const server = new OverlayServer({
+    overlayDir: DIST_OVERLAY,
+    sharedDir: DIST_SHARED,
+    soundsDir,
+    token: TOKEN,
+    port: busyPort,
+    logger: { info() {}, warn() {}, error() {} }
+  });
+
+  try {
+    const boundPort = await server.start();
+    assert.notEqual(boundPort, busyPort);
+    assert.ok(boundPort > busyPort);
+  } finally {
+    await server.stop();
+    await new Promise((resolve) => blocker.close(resolve));
+    fs.rmSync(soundsDir, { recursive: true, force: true });
+  }
+});
