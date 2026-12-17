@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createDefaultDiscord, normalizeDiscord } from './discord';
 import type {
   AlertRule,
   AppConfig,
@@ -171,7 +172,8 @@ export function createDefaultConfig(): AppConfig {
     tts: createDefaultTtsConfig(),
     rules: defaultRules(),
     sounds: [],
-    soundsPlayEveryStreak: true
+    soundsPlayEveryStreak: true,
+    discord: createDefaultDiscord()
   };
 }
 
@@ -462,7 +464,8 @@ export function normalizeConfig(input: unknown): AppConfig {
     tts: normalizeTts(source.tts),
     rules,
     sounds,
-    soundsPlayEveryStreak
+    soundsPlayEveryStreak,
+    discord: normalizeDiscord(source.discord)
   };
 }
 

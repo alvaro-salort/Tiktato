@@ -757,3 +757,6 @@ input[type="color"] { width: 44px; height: 34px; padding: 2px; border: 1px solid
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
+
+.discord-card .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.discord-card .input { flex: 1 1 220px; min-width: 0; }

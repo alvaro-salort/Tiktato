@@ -271,6 +271,24 @@ export interface TtsConfig {
   minMemberLevel: number;
 }
 
+export interface DiscordConfig {
+  webhookUrl: string;
+  channelName: string;
+  enabled: boolean;
+  message: string;
+  mentionEveryone: boolean;
+  lastNotifiedAt: number;
+}
+
+export interface DiscordStatus {
+  connected: boolean;
+  enabled: boolean;
+  channelName: string;
+  message: string;
+  mentionEveryone: boolean;
+  defaultMessage: string;
+}
+
 export interface AppConfig {
   version: number;
   username: string;
@@ -287,6 +305,7 @@ export interface AppConfig {
   rules: AlertRule[];
   sounds: SoundFile[];
   soundsPlayEveryStreak: boolean;
+  discord: DiscordConfig;
 }
 
 export interface PublicConfig {

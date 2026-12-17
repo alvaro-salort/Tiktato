@@ -18,6 +18,8 @@ import { pathToFileURL } from 'node:url';
 import {
   IPC_CHANNELS,
   type ConnectPayload,
+  type DiscordActionResult,
+  type DiscordOptionsPatch,
   type LoginTikTokResult,
   type SettingsPatch,
   type TestEventInput,
@@ -29,6 +31,7 @@ import type {
   AlertRule,
   AppConfig,
   AppState,
+  DiscordStatus,
   FishListVoicesQuery,
   FishSynthesizeRequest,
   JarGiftPayload,
@@ -48,6 +51,17 @@ import {
   type EventPipelineResult,
   type StreakResult
 } from './events';
+import {
+  DISCORD_DEFAULT_MESSAGE,
+  DiscordError,
+  connectDiscord,
+  formatLiveMessage,
+  isValidWebhookUrl,
+  liveUrl,
+  redactWebhookUrl,
+  sendWebhook,
+  shouldNotify
+} from './discord';
 import { FishAudioService } from './fish-audio';
 import { getActiveCatalog, loadGiftsCatalog, refreshGiftsCatalog } from './gifts-catalog';
 import { createLogger, type AppLogger } from './logger';
@@ -1152,6 +1166,153 @@ function getFishAudioService(): FishAudioService {
   return fishAudio;
 }
 
+// --- Discord: aviso al prender el live ---
+
+let discordConnecting = false;
+
+function discordStatus(): DiscordStatus {
+  const d = config.discord;
+  return {
+    connected: Boolean(d.webhookUrl),
+    enabled: d.enabled,
+    channelName: d.channelName,
+    message: d.message,
+    mentionEveryone: d.mentionEveryone,
+    defaultMessage: DISCORD_DEFAULT_MESSAGE
+  };
+}
+
+function discordResult(ok: boolean, error?: string): DiscordActionResult {
+  return { ok, status: discordStatus(), ...(error ? { error } : {}) };
+}
+
+function saveDiscord(): void {
+  config = saveConfig(app.getPath('userData'), config);
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send(IPC_CHANNELS.ON_DISCORD_STATUS, discordStatus());
+  }
+}
+
+function markDiscordGone(): void {
+  logger.warn(`[discord] ${redactWebhookUrl(config.discord.webhookUrl)} ya no existe; desconectado`);
+  config.discord = { ...config.discord, webhookUrl: '', channelName: '', lastNotifiedAt: 0 };
+  saveDiscord();
+}
+
+async function postDiscord(content: string): Promise<{ ok: boolean; error?: string }> {
+  const { webhookUrl, mentionEveryone } = config.discord;
+  const result = await sendWebhook(webhookUrl, content, { mentionEveryone });
+  if (result.gone) {
+    markDiscordGone();
+    return { ok: false, error: 'El webhook de Discord ya no existe. Vuelve a conectar.' };
+  }
+  if (!result.ok) {
+    logger.warn(`[discord] envío falló (${redactWebhookUrl(webhookUrl)}): ${result.error}`);
+  }
+  return { ok: result.ok, error: result.error };
+}
+
+function discordMessage(): string {
+  const username = config.username;
+  return formatLiveMessage(
+    config.discord.message,
+    { usuario: username, url: liveUrl(username) },
+    config.discord.mentionEveryone
+  );
+}
+
+/** Un único aviso por ventana de 30 min: las reconexiones automáticas no repiten. */
+function notifyLiveToDiscord(): void {
+  const d = config.discord;
+  if (!d.enabled || !d.webhookUrl || !config.username) return;
+  const now = Date.now();
+  if (!shouldNotify(d.lastNotifiedAt, now)) return;
+  const previous = d.lastNotifiedAt;
+  d.lastNotifiedAt = now;
+  config = saveConfig(app.getPath('userData'), config);
+  void postDiscord(discordMessage())
+    .then((result) => {
+      if (!result.ok && config.discord.lastNotifiedAt === now) {
+        config.discord.lastNotifiedAt = previous;
+        config = saveConfig(app.getPath('userData'), config);
+      }
+    })
+    .catch((error) => logger.warn('[discord] error inesperado al avisar', error));
+}
+
+function registerDiscordIpc(
+  handleIpc: <TArgs extends unknown[], TResult>(
+    channel: string,
+    handler: (event: IpcMainInvokeEvent, ...args: TArgs) => TResult
+  ) => void
+): void {
+  handleIpc(IPC_CHANNELS.DISCORD_STATUS, () => discordStatus());
+
+  handleIpc(IPC_CHANNELS.DISCORD_CONNECT, async () => {
+    if (discordConnecting) return discordResult(false, 'Ya hay una conexión en curso.');
+    discordConnecting = true;
+    try {
+      const grant = await connectDiscord({ openExternal: (url) => shell.openExternal(url) });
+      config.discord = {
+        ...config.discord,
+        webhookUrl: grant.url,
+        channelName: grant.name,
+        lastNotifiedAt: 0
+      };
+      saveDiscord();
+      logger.info(`[discord] conectado (${redactWebhookUrl(grant.url)})`);
+      return discordResult(true);
+    } catch (error) {
+      const message =
+        error instanceof DiscordError
+          ? error.message
+          : 'No se pudo conectar con Discord. Inténtalo de nuevo.';
+      logger.warn(`[discord] conexión falló: ${error instanceof DiscordError ? error.code : 'error'}`);
+      return discordResult(false, message);
+    } finally {
+      discordConnecting = false;
+    }
+  });
+
+  handleIpc(IPC_CHANNELS.DISCORD_DISCONNECT, () => {
+    config.discord = { ...config.discord, webhookUrl: '', channelName: '', lastNotifiedAt: 0 };
+    saveDiscord();
+    return discordResult(true);
+  });
+
+  handleIpc(IPC_CHANNELS.DISCORD_TEST, async () => {
+    if (!config.discord.webhookUrl) return discordResult(false, 'Conecta Discord primero.');
+    const sample = config.username || 'tu_usuario';
+    const content = formatLiveMessage(
+      config.discord.message,
+      { usuario: sample, url: liveUrl(sample) },
+      false
+    );
+    const result = await postDiscord(`🧪 Prueba: ${content}`);
+    return discordResult(result.ok, result.error);
+  });
+
+  handleIpc(IPC_CHANNELS.DISCORD_SET_OPTIONS, (_event, patch?: DiscordOptionsPatch) => {
+    const d = config.discord;
+    if (typeof patch?.enabled === 'boolean') d.enabled = patch.enabled;
+    if (typeof patch?.mentionEveryone === 'boolean') d.mentionEveryone = patch.mentionEveryone;
+    if (typeof patch?.message === 'string') {
+      d.message = patch.message.trim() ? patch.message.slice(0, 1500) : DISCORD_DEFAULT_MESSAGE;
+    }
+    saveDiscord();
+    return discordResult(true);
+  });
+
+  handleIpc(IPC_CHANNELS.DISCORD_SET_WEBHOOK, (_event, url?: string) => {
+    if (!isValidWebhookUrl(url)) {
+      return discordResult(false, 'La URL debe ser https://discord.com/api/webhooks/…');
+    }
+    config.discord = { ...config.discord, webhookUrl: url.trim(), channelName: '', lastNotifiedAt: 0 };
+    saveDiscord();
+    return discordResult(true);
+  });
+}
+
 function registerIpc(): void {
   const handleIpc = <TArgs extends unknown[], TResult>(
     channel: string,
@@ -1162,6 +1323,8 @@ function registerIpc(): void {
       return handler(event, ...(args as TArgs));
     });
   };
+
+  registerDiscordIpc(handleIpc);
 
   handleIpc(IPC_CHANNELS.APP_BOOTSTRAP, () => publicState());
 
@@ -1526,6 +1689,7 @@ function wireTikTok(): void {
   tiktok.on('status', (status) => {
     if (status.state === 'connected') {
       acquireStreamResources();
+      notifyLiveToDiscord();
     } else if (status.state === 'disconnected' || status.state === 'error') {
       eventPipeline.reset();
       releaseStreamResources();
