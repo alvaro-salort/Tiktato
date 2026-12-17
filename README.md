@@ -27,6 +27,10 @@ Requiere Windows 10 u 11 de 64 bits.
 
 ![Frasco de donaciones](docs/jar.png)
 
+## Aviso en Discord al prender el live
+
+En **Ajustes → 📣 Avisale a tus seguidores**, pulsa **Conectar Discord**, elige el canal y listo: al conectarte a tu live TikTato publica un aviso (máximo uno cada 30 min, las reconexiones no repiten). Puedes personalizar el mensaje con `{usuario}` y `{url}`, mencionar `@everyone` y enviar una prueba. Como alternativa existe «usar webhook manual». Solo avisa con TikTato abierto; no se guardan tokens de Discord, solo la URL del webhook.
+
 ## Versión portable y actualizaciones
 
 La versión instalada con NSIS (`Tiktato-Setup-*.exe`) se actualiza sola desde GitHub Releases sin pedir permisos de administrador. La portable no puede auto-actualizarse porque Windows bloquea el ejecutable mientras corre.

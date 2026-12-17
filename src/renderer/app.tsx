@@ -1092,7 +1092,7 @@ export function App({ apiOverride }: AppProps = {}) {
           <img class="sidebar-logo" src="assets/logo.png" alt="Logo de TikTato" />
           <div class="sidebar-brand-text">
             <h1 class="sidebar-brand-name">TikTato</h1>
-            <span class="sidebar-badge-version">v{state?.appVersion || '2.0.0'}</span>
+            <span class="sidebar-badge-version">v{state?.appVersion || '2.1.0'}</span>
           </div>
         </div>
 

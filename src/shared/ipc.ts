@@ -1,4 +1,5 @@
 import type {
+  DiscordStatus,
   AlertPayload,
   AlertRule,
   AppState,
@@ -58,6 +59,13 @@ export const IPC_CHANNELS = {
   TTS_FISH_LIST_VOICES: 'tts:fish-list-voices',
   TTS_FISH_SYNTHESIZE: 'tts:fish-synthesize',
   TTS_FISH_CLEAR_CACHE: 'tts:fish-clear-cache',
+  DISCORD_STATUS: 'discord:status',
+  DISCORD_CONNECT: 'discord:connect',
+  DISCORD_DISCONNECT: 'discord:disconnect',
+  DISCORD_TEST: 'discord:test',
+  DISCORD_SET_OPTIONS: 'discord:set-options',
+  DISCORD_SET_WEBHOOK: 'discord:set-webhook',
+  ON_DISCORD_STATUS: 'discord:status-update',
   UPDATE_CHECK: 'update:check',
   UPDATE_DOWNLOAD: 'update:download',
   UPDATE_INSTALL: 'update:install',
@@ -143,6 +151,18 @@ export interface TtsDuckingPayload {
   level: number;
 }
 
+export interface DiscordOptionsPatch {
+  enabled?: boolean;
+  message?: string;
+  mentionEveryone?: boolean;
+}
+
+export interface DiscordActionResult {
+  ok: boolean;
+  error?: string;
+  status: DiscordStatus;
+}
+
 export interface TiktatoApi {
   bootstrap: () => Promise<AppState>;
   updateSettings: (patch: SettingsPatch) => Promise<AppState>;
@@ -176,6 +196,13 @@ export interface TiktatoApi {
   fishListVoices: (query?: FishListVoicesQuery) => Promise<FishListVoicesResult>;
   fishSynthesize: (payload: FishSynthesizeRequest) => Promise<FishSynthesizeResult>;
   fishClearCache: () => Promise<{ ok: boolean }>;
+  discordStatus: () => Promise<DiscordStatus>;
+  discordConnect: () => Promise<DiscordActionResult>;
+  discordDisconnect: () => Promise<DiscordActionResult>;
+  discordTest: () => Promise<DiscordActionResult>;
+  discordSetOptions: (patch: DiscordOptionsPatch) => Promise<DiscordActionResult>;
+  discordSetWebhook: (url: string) => Promise<DiscordActionResult>;
+  onDiscordStatus: (callback: (status: DiscordStatus) => void) => Unsubscribe;
   checkForUpdates: () => Promise<unknown>;
   downloadUpdate: () => Promise<unknown>;
   installUpdate: () => Promise<{ ok: boolean; error?: string }>;

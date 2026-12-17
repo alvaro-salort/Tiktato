@@ -10,6 +10,7 @@ import type {
   UpdateStatus
 } from '../../shared/types';
 import { BUILTIN_SOUNDS, clampNumber, formatBytes } from '../../shared/utils';
+import { DiscordCard } from './DiscordCard';
 import { Icon } from './Icons';
 import { getFishKeyBadgeMeta, type FishKeyStatusState } from './TtsView';
 
@@ -335,10 +336,14 @@ export function SettingsDialog({
 
       <div class="settings-divider" />
 
+      <DiscordCard />
+
+      <div class="settings-divider" />
+
       <div class="settings-updates-row">
         <div>
           <div class="section-label">Actualizaciones</div>
-          <p class="field-hint">Versión instalada: v{state.appVersion || '2.0.0'}</p>
+          <p class="field-hint">Versión instalada: v{state.appVersion || '2.1.0'}</p>
         </div>
         <button
           class="btn btn-secondary btn-small"
