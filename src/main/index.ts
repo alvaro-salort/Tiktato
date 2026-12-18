@@ -1195,7 +1195,13 @@ function saveDiscord(): void {
 
 function markDiscordGone(): void {
   logger.warn(`[discord] ${redactWebhookUrl(config.discord.webhookUrl)} ya no existe; desconectado`);
-  config.discord = { ...config.discord, webhookUrl: '', channelName: '', lastNotifiedAt: 0 };
+  config.discord = {
+    ...config.discord,
+    webhookUrl: '',
+    channelName: '',
+    lastNotifiedAt: 0,
+    lastNotifiedRoomId: ''
+  };
   saveDiscord();
 }
 
@@ -1221,19 +1227,25 @@ function discordMessage(): string {
   );
 }
 
-/** Un único aviso por ventana de 30 min: las reconexiones automáticas no repiten. */
-function notifyLiveToDiscord(): void {
+/** Un único aviso por live (identificado por roomId); reconexiones y updates de viewers no repiten. */
+function notifyLiveToDiscord(roomId?: string): void {
   const d = config.discord;
   if (!d.enabled || !d.webhookUrl || !config.username) return;
   const now = Date.now();
-  if (!shouldNotify(d.lastNotifiedAt, now)) return;
-  const previous = d.lastNotifiedAt;
+  const cleanRoom = String(roomId || '').trim();
+  if (!shouldNotify(d.lastNotifiedAt, now, { roomId: cleanRoom, lastNotifiedRoomId: d.lastNotifiedRoomId })) {
+    return;
+  }
+  const previousAt = d.lastNotifiedAt;
+  const previousRoom = d.lastNotifiedRoomId;
   d.lastNotifiedAt = now;
+  if (cleanRoom) d.lastNotifiedRoomId = cleanRoom;
   config = saveConfig(app.getPath('userData'), config);
   void postDiscord(discordMessage())
     .then((result) => {
       if (!result.ok && config.discord.lastNotifiedAt === now) {
-        config.discord.lastNotifiedAt = previous;
+        config.discord.lastNotifiedAt = previousAt;
+        config.discord.lastNotifiedRoomId = previousRoom;
         config = saveConfig(app.getPath('userData'), config);
       }
     })
@@ -1257,7 +1269,8 @@ function registerDiscordIpc(
         ...config.discord,
         webhookUrl: grant.url,
         channelName: grant.name,
-        lastNotifiedAt: 0
+        lastNotifiedAt: 0,
+        lastNotifiedRoomId: ''
       };
       saveDiscord();
       logger.info(`[discord] conectado (${redactWebhookUrl(grant.url)})`);
@@ -1275,7 +1288,13 @@ function registerDiscordIpc(
   });
 
   handleIpc(IPC_CHANNELS.DISCORD_DISCONNECT, () => {
-    config.discord = { ...config.discord, webhookUrl: '', channelName: '', lastNotifiedAt: 0 };
+    config.discord = {
+      ...config.discord,
+      webhookUrl: '',
+      channelName: '',
+      lastNotifiedAt: 0,
+      lastNotifiedRoomId: ''
+    };
     saveDiscord();
     return discordResult(true);
   });
@@ -1307,7 +1326,13 @@ function registerDiscordIpc(
     if (!isValidWebhookUrl(url)) {
       return discordResult(false, 'La URL debe ser https://discord.com/api/webhooks/…');
     }
-    config.discord = { ...config.discord, webhookUrl: url.trim(), channelName: '', lastNotifiedAt: 0 };
+    config.discord = {
+      ...config.discord,
+      webhookUrl: url.trim(),
+      channelName: '',
+      lastNotifiedAt: 0,
+      lastNotifiedRoomId: ''
+    };
     saveDiscord();
     return discordResult(true);
   });
@@ -1683,13 +1708,18 @@ function registerIpc(): void {
 
 function wireTikTok(): void {
   tiktok = new TikTokService({ logger });
+  let lastState: string = 'disconnected';
   tiktok.on('event', (event: NormalizedEvent) => {
     processEvent(event);
   });
   tiktok.on('status', (status) => {
+    const prevState = lastState;
+    lastState = status.state;
     if (status.state === 'connected') {
       acquireStreamResources();
-      notifyLiveToDiscord();
+      if (prevState !== 'connected') {
+        notifyLiveToDiscord(status.roomId);
+      }
     } else if (status.state === 'disconnected' || status.state === 'error') {
       eventPipeline.reset();
       releaseStreamResources();

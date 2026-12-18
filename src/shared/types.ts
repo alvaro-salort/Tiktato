@@ -278,6 +278,7 @@ export interface DiscordConfig {
   message: string;
   mentionEveryone: boolean;
   lastNotifiedAt: number;
+  lastNotifiedRoomId: string;
 }
 
 export interface DiscordStatus {

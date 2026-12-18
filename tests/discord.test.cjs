@@ -66,8 +66,15 @@ test('formateo del mensaje con variables, default y @everyone', () => {
   assert.equal(d.liveUrl('pepe'), 'https://www.tiktok.com/@pepe/live');
 });
 
-test('guard: un aviso por ventana de 30 minutos', () => {
+test('guard: un solo aviso por live (roomId) y ventana de 30 min como respaldo', () => {
   const t0 = 1_000_000;
+  // Con roomId: no repite nunca para el mismo live (ni a las 2h ni a las 6h)
+  assert.equal(d.shouldNotify(0, t0, { roomId: 'room-1', lastNotifiedRoomId: '' }), true);
+  assert.equal(d.shouldNotify(t0, t0 + 2 * 3600_000, { roomId: 'room-1', lastNotifiedRoomId: 'room-1' }), false);
+  assert.equal(d.shouldNotify(t0, t0 + 6 * 3600_000, { roomId: 'room-1', lastNotifiedRoomId: 'room-1' }), false);
+  // Nuevo live (distinto roomId): sí avisa
+  assert.equal(d.shouldNotify(t0, t0 + 60_000, { roomId: 'room-2', lastNotifiedRoomId: 'room-1' }), true);
+  // Sin roomId: respaldo de 30 min
   assert.equal(d.shouldNotify(0, t0), true);
   assert.equal(d.shouldNotify(t0, t0 + 60_000), false);
   assert.equal(d.shouldNotify(t0, t0 + 29 * 60_000), false);
@@ -185,11 +192,15 @@ test('config: v2.0.0 sin campo discord carga con defaults y valores inválidos s
   assert.equal(legacy.discord.enabled, true);
   assert.equal(legacy.discord.mentionEveryone, false);
   assert.equal(legacy.discord.message, d.DISCORD_DEFAULT_MESSAGE);
+  assert.equal(legacy.discord.lastNotifiedRoomId, '');
   const bad = store.normalizeConfig({ discord: { webhookUrl: 'https://evil.com/x', message: '  ', enabled: false } });
   assert.equal(bad.discord.webhookUrl, '');
   assert.equal(bad.discord.enabled, false);
   assert.equal(bad.discord.message, d.DISCORD_DEFAULT_MESSAGE);
-  const ok = store.normalizeConfig({ discord: { webhookUrl: HOOK, lastNotifiedAt: 5 } });
+  const ok = store.normalizeConfig({
+    discord: { webhookUrl: HOOK, lastNotifiedAt: 5, lastNotifiedRoomId: ' 732198 ' }
+  });
   assert.equal(ok.discord.webhookUrl, HOOK);
   assert.equal(ok.discord.lastNotifiedAt, 5);
+  assert.equal(ok.discord.lastNotifiedRoomId, '732198');
 });
