@@ -104,8 +104,16 @@ export function liveUrl(username: string): string {
 export function shouldNotify(
   lastNotifiedAt: number,
   now: number,
-  windowMs = DISCORD_NOTIFY_WINDOW_MS
+  {
+    roomId = '',
+    lastNotifiedRoomId = '',
+    windowMs = DISCORD_NOTIFY_WINDOW_MS
+  }: { roomId?: string; lastNotifiedRoomId?: string; windowMs?: number } = {}
 ): boolean {
+  const cleanRoom = String(roomId || '').trim();
+  if (cleanRoom) {
+    return cleanRoom !== String(lastNotifiedRoomId || '').trim();
+  }
   return !(lastNotifiedAt > 0 && now >= lastNotifiedAt && now - lastNotifiedAt < windowMs);
 }
 
@@ -368,7 +376,8 @@ export function createDefaultDiscord(): DiscordConfig {
     enabled: true,
     message: DISCORD_DEFAULT_MESSAGE,
     mentionEveryone: false,
-    lastNotifiedAt: 0
+    lastNotifiedAt: 0,
+    lastNotifiedRoomId: ''
   };
 }
 
@@ -376,6 +385,7 @@ export function normalizeDiscord(input: unknown): DiscordConfig {
   const d = createDefaultDiscord();
   const s = input && typeof input === 'object' ? (input as Record<string, unknown>) : {};
   const last = Number(s.lastNotifiedAt);
+  const lastRoom = typeof s.lastNotifiedRoomId === 'string' ? s.lastNotifiedRoomId.trim().slice(0, 64) : '';
   return {
     webhookUrl: isValidWebhookUrl(s.webhookUrl) ? s.webhookUrl.trim() : '',
     channelName: String(s.channelName || '').slice(0, 100),
@@ -385,6 +395,7 @@ export function normalizeDiscord(input: unknown): DiscordConfig {
         ? s.message.slice(0, MAX_MESSAGE_LENGTH)
         : d.message,
     mentionEveryone: s.mentionEveryone === true,
-    lastNotifiedAt: Number.isFinite(last) && last > 0 ? last : 0
+    lastNotifiedAt: Number.isFinite(last) && last > 0 ? last : 0,
+    lastNotifiedRoomId: lastRoom
   };
 }
