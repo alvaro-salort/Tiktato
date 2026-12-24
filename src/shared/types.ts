@@ -115,6 +115,7 @@ export interface JarConfig {
   displayAlert: boolean;
   leaderboardDuration: number;
   alertDuration: number;
+  autoOpenStudio: boolean;
 }
 
 export interface JarDonor {

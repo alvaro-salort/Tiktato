@@ -997,6 +997,41 @@ function createStudioWindow({
   return win;
 }
 
+function openJarStudioWindow(
+  bgInput?: StudioBg,
+  { focus = true }: { focus?: boolean } = {}
+): { ok: boolean; error?: string } {
+  const bg = normalizeStudioBg(bgInput ?? lastJarStudioBg);
+  const url = jarUrl();
+  if (!url) {
+    return { ok: false, error: 'El servidor del frasco no está activo. Reinicia TikTato.' };
+  }
+  if (jarStudioWindow && !jarStudioWindow.isDestroyed()) {
+    if (bg !== lastJarStudioBg) {
+      lastJarStudioBg = bg;
+      void jarStudioWindow.loadURL(`${url}&studio=1&bg=${encodeURIComponent(bg)}`);
+    }
+    if (focus) jarStudioWindow.focus();
+    return { ok: true };
+  }
+  lastJarStudioBg = bg;
+  jarStudioWindow = createStudioWindow({
+    width: 560,
+    height: 720,
+    minWidth: 420,
+    minHeight: 540,
+    title: 'TikTato · Frasco de donaciones',
+    url: `${url}&studio=1&bg=${encodeURIComponent(bg)}`
+  });
+  jarStudioWindow.on('closed', () => {
+    jarStudioWindow = null;
+  });
+  if (!focus && mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.focus();
+  }
+  return { ok: true };
+}
+
 // --- Main dashboard window ---
 
 function resolveThemeBackground(theme: ThemePreference): string {
@@ -1542,32 +1577,7 @@ function registerIpc(): void {
   });
 
   handleIpc(IPC_CHANNELS.JAR_OPEN_STUDIO, (_event, opts?: { bg?: StudioBg }) => {
-    const bg = normalizeStudioBg(opts?.bg);
-    const url = jarUrl();
-    if (!url) {
-      return { ok: false, error: 'El servidor del frasco no está activo. Reinicia TikTato.' };
-    }
-    if (jarStudioWindow && !jarStudioWindow.isDestroyed()) {
-      if (bg !== lastJarStudioBg) {
-        lastJarStudioBg = bg;
-        void jarStudioWindow.loadURL(`${url}&studio=1&bg=${encodeURIComponent(bg)}`);
-      }
-      jarStudioWindow.focus();
-      return { ok: true };
-    }
-    lastJarStudioBg = bg;
-    jarStudioWindow = createStudioWindow({
-      width: 560,
-      height: 720,
-      minWidth: 420,
-      minHeight: 540,
-      title: 'TikTato - Frasco',
-      url: `${url}&studio=1&bg=${encodeURIComponent(bg)}`
-    });
-    jarStudioWindow.on('closed', () => {
-      jarStudioWindow = null;
-    });
-    return { ok: true };
+    return openJarStudioWindow(opts?.bg, { focus: true });
   });
 
   handleIpc(IPC_CHANNELS.JAR_COPY_TEST, () => {
@@ -1756,6 +1766,9 @@ async function bootstrap(): Promise<void> {
   wireTikTok();
   registerIpc();
   createWindow();
+  if (config.jar.autoOpenStudio) {
+    openJarStudioWindow(lastJarStudioBg, { focus: false });
+  }
   updaterApi = setupAutoUpdater({ getMainWindow: () => mainWindow, logger });
 
   if (config.autoConnect && config.username) {

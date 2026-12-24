@@ -280,7 +280,8 @@ let currentConfig: JarConfig = {
   showTotalCoins: true,
   displayAlert: true,
   leaderboardDuration: 5,
-  alertDuration: 5
+  alertDuration: 5,
+  autoOpenStudio: false
 };
 
 let currentCoinsTotal = 0;
@@ -1453,7 +1454,9 @@ function applyConfig(
     displayAlert:
       typeof cfg.displayAlert === 'boolean' ? cfg.displayAlert : currentConfig.displayAlert,
     leaderboardDuration: clampNumber(cfg.leaderboardDuration, currentConfig.leaderboardDuration, 2, 60),
-    alertDuration: clampNumber(cfg.alertDuration, currentConfig.alertDuration, 1, 60)
+    alertDuration: clampNumber(cfg.alertDuration, currentConfig.alertDuration, 1, 60),
+    autoOpenStudio:
+      typeof cfg.autoOpenStudio === 'boolean' ? cfg.autoOpenStudio : currentConfig.autoOpenStudio
   };
 
   document.documentElement.style.setProperty('--accent', currentConfig.accent);
