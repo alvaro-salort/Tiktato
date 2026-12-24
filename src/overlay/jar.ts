@@ -280,7 +280,8 @@ let currentConfig: JarConfig = {
   showTotalCoins: true,
   displayAlert: true,
   leaderboardDuration: 5,
-  alertDuration: 5
+  alertDuration: 5,
+  autoOpenStudio: false
 };
 
 let currentCoinsTotal = 0;
@@ -462,33 +463,9 @@ function getFallbackRoseCanvas(): HTMLCanvasElement | null {
   if (!cctx) return null;
 
   const half = size / 2;
-  const grad = cctx.createRadialGradient(
-    half - half * 0.25,
-    half - half * 0.25,
-    half * 0.1,
-    half,
-    half,
-    half
-  );
-  grad.addColorStop(0, '#FFE4EC');
-  grad.addColorStop(0.65, '#FF85A6');
-  grad.addColorStop(1, '#E83E5F');
-
-  cctx.beginPath();
-  cctx.arc(half, half, half - 1, 0, Math.PI * 2);
-  cctx.fillStyle = grad;
-  cctx.fill();
-
-  cctx.beginPath();
-  cctx.arc(half, half, half * 0.72, 0, Math.PI * 2);
-  cctx.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-  cctx.lineWidth = Math.max(2, half * 0.06);
-  cctx.stroke();
-
-  cctx.font = '72px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
+  cctx.font = '88px "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif';
   cctx.textAlign = 'center';
   cctx.textBaseline = 'middle';
-  cctx.fillStyle = '#FFFFFF';
   cctx.fillText('🌹', half, half + 4);
 
   fallbackRoseCanvas = canvas;
@@ -747,12 +724,6 @@ function initPhysics(): void {
         }
         ctx.restore();
       }
-
-      ctx.beginPath();
-      ctx.arc(x, y, R, 0, Math.PI * 2);
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-      ctx.lineWidth = Math.max(1.2, R * 0.05);
-      ctx.stroke();
     }
 
     if (mergeEffects.length > 0) {
@@ -946,7 +917,7 @@ function spawnGift(item: SpawnItemInput, options: SpawnOptions = {}): MatterBody
   }
 
   const bodyRender: MatterBodyRender = {
-    fillStyle: '#FF85A6'
+    fillStyle: 'transparent'
   };
 
   const cached = textureUrl ? imageCache.get(textureUrl) : null;
@@ -1453,7 +1424,9 @@ function applyConfig(
     displayAlert:
       typeof cfg.displayAlert === 'boolean' ? cfg.displayAlert : currentConfig.displayAlert,
     leaderboardDuration: clampNumber(cfg.leaderboardDuration, currentConfig.leaderboardDuration, 2, 60),
-    alertDuration: clampNumber(cfg.alertDuration, currentConfig.alertDuration, 1, 60)
+    alertDuration: clampNumber(cfg.alertDuration, currentConfig.alertDuration, 1, 60),
+    autoOpenStudio:
+      typeof cfg.autoOpenStudio === 'boolean' ? cfg.autoOpenStudio : currentConfig.autoOpenStudio
   };
 
   document.documentElement.style.setProperty('--accent', currentConfig.accent);

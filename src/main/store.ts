@@ -104,7 +104,8 @@ export function createDefaultJarConfig(): JarConfig {
     showTotalCoins: true,
     displayAlert: true,
     leaderboardDuration: 5,
-    alertDuration: 5
+    alertDuration: 5,
+    autoOpenStudio: false
   };
 }
 
@@ -270,7 +271,8 @@ export function normalizeJarConfig(input: unknown): JarConfig {
     leaderboardDuration: Math.round(
       clampNumber(jar.leaderboardDuration, defaults.leaderboardDuration, 1, 60)
     ),
-    alertDuration: Math.round(clampNumber(jar.alertDuration, defaults.alertDuration, 1, 60))
+    alertDuration: Math.round(clampNumber(jar.alertDuration, defaults.alertDuration, 1, 60)),
+    autoOpenStudio: jar.autoOpenStudio === true
   };
 }
 

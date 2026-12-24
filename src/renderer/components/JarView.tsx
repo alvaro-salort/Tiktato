@@ -158,6 +158,23 @@ export function JarView({
                   elige la ventana del frasco y activa <strong>Chroma Key</strong>.
                 </li>
               </ol>
+              <label class="checkline mt-2">
+                <input
+                  id="jarAutoOpenStudio"
+                  type="checkbox"
+                  checked={Boolean(jar?.autoOpenStudio)}
+                  onChange={(e) => {
+                    const checked = e.currentTarget.checked;
+                    void onUpdateJar(
+                      { autoOpenStudio: checked },
+                      checked
+                        ? 'El frasco se abrirá automáticamente al iniciar TikTato'
+                        : 'Apertura automática del frasco desactivada'
+                    );
+                  }}
+                />
+                <span>Abrir automáticamente al iniciar TikTato</span>
+              </label>
             </div>
 
             {/* Opción 2: OBS Studio */}
