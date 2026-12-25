@@ -1,9 +1,44 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { GiftCatalogItem } from '../shared/types';
+import type { AppLocale, GiftCatalogItem } from '../shared/types';
 import { normalizeGiftText, stripCoinSuffix, stripTestSuffix } from '../shared/utils';
 
 export { normalizeGiftText, stripCoinSuffix, stripTestSuffix };
+
+const DEFAULT_GIFT_PT_NAMES: Readonly<Record<string, string>> = {
+  '5655': 'Rosa',
+  '15232': 'Você é incrível',
+  '6064': 'GG',
+  '7032': 'Maracas',
+  '6247': 'Coração',
+  '7934': 'Curta-me',
+  '10716': 'Beijo',
+  '5487': 'Coração com os dedos',
+  '8239': 'Rosa branca',
+  '56560': 'Minha primeira rosa',
+  '5269': 'TikTok',
+  '5827': 'Casquinha de sorvete',
+  '5576': 'Coração (10)',
+  '8913': 'Rosa (10)',
+  '5658': 'Perfume',
+  '6104': 'Boné',
+  '6427': 'Chapéu e bigode',
+  '5659': 'Cisne de papel',
+  '5660': 'Coração com as mãos',
+  '5585': 'Confete',
+  '5509': 'Óculos de sol',
+  '5586': 'Corações',
+  '6267': 'Corgi',
+  '17984': 'Maracas de praia',
+  '8914': 'Rosa eterna',
+  '7168': 'Pistola de dinheiro',
+  '7122': 'Pistola de gemas',
+  '17491': 'Rosas',
+  '11046': 'Galáxia',
+  '6789': 'Estrela do tapete vermelho',
+  '5765': 'Moto',
+  '5338': 'Unicórnio fantástico'
+};
 
 export const DEFAULT_GIFTS: readonly GiftCatalogItem[] = [
   {
@@ -265,34 +300,34 @@ export const DEFAULT_GIFTS: readonly GiftCatalogItem[] = [
 ];
 
 export const GIFT_SYNONYM_GROUPS: readonly (readonly string[])[] = [
-  ['rosa', 'rose', 'rosa de prueba', 'test rose', 'regalo de prueba'],
-  ['eres increible', "you're awesome", 'youre awesome', 'you are awesome'],
+  ['rosa', 'rose', 'rosa de prueba', 'test rose', 'rosa de teste', 'regalo de prueba', 'presente de teste'],
+  ['eres increible', "you're awesome", 'youre awesome', 'you are awesome', 'voce e incrivel'],
   ['gg', 'good game'],
   ['maracas'],
-  ['corazon', 'heart'],
-  ['quiereme', 'heart me'],
-  ['beso', 'blow a kiss', 'kiss'],
-  ['rosa blanca', 'white rose'],
-  ['mi primera rosa', 'my first rose'],
-  ['corazon coreano', 'finger heart', 'korean heart'],
-  ['cono de helado', 'ice cream cone', 'helado'],
-  ['corazon con las manos', 'hand heart'],
-  ['corazones', 'hearts'],
-  ['rosa de la eternidad', 'forever rosa', 'forever rose'],
-  ['maracas de playa', 'beach maracas'],
+  ['corazon', 'heart', 'coracao'],
+  ['quiereme', 'heart me', 'curta-me', 'curta me'],
+  ['beso', 'blow a kiss', 'kiss', 'beijo'],
+  ['rosa blanca', 'white rose', 'rosa branca'],
+  ['mi primera rosa', 'my first rose', 'minha primeira rosa'],
+  ['corazon coreano', 'finger heart', 'korean heart', 'coracao com os dedos'],
+  ['cono de helado', 'ice cream cone', 'helado', 'casquinha de sorvete'],
+  ['corazon con las manos', 'hand heart', 'coracao com as maos'],
+  ['corazones', 'hearts', 'coracoes'],
+  ['rosa de la eternidad', 'forever rosa', 'forever rose', 'rosa eterna'],
+  ['maracas de playa', 'beach maracas', 'maracas de praia'],
   ['rosas', 'roses'],
   ['galaxia', 'galaxy'],
-  ['gorra', 'cap'],
+  ['gorra', 'cap', 'bone'],
   ['perfume'],
-  ['confeti', 'confetti'],
-  ['gafas de sol', 'sunglasses', 'lentes de sol'],
+  ['confeti', 'confetti', 'confete'],
+  ['gafas de sol', 'sunglasses', 'lentes de sol', 'oculos de sol'],
   ['corgi'],
-  ['pistola de dinero', 'money gun'],
+  ['pistola de dinero', 'money gun', 'pistola de dinheiro'],
   ['pistola de gemas', 'gem gun'],
   ['cisne de papel', 'paper crane'],
-  ['sombrero y bigote', 'hat and mustache'],
+  ['sombrero y bigote', 'hat and mustache', 'chapeu e bigode'],
   ['moto', 'motorcycle'],
-  ['unicornio de fantasia', 'unicorn fantasy', 'unicornio'],
+  ['unicornio de fantasia', 'unicorn fantasy', 'unicornio', 'unicornio fantastico'],
   ['pegaso', 'pegasus'],
   ['fenix de fuego', 'fire phoenix']
 ];
@@ -398,10 +433,15 @@ export function findGiftByName(
     list.find((item) => {
       const es = stripCoinSuffix(item.name);
       const en = stripCoinSuffix(item.nameEn);
+      const pt = stripCoinSuffix(item.namePt || DEFAULT_GIFT_PT_NAMES[String(item.id)] || '');
       return (
         es === normalized ||
         en === normalized ||
-        Boolean(testStripped && (es === testStripped || en === testStripped))
+        (Boolean(pt) && pt === normalized) ||
+        Boolean(
+          testStripped &&
+            (es === testStripped || en === testStripped || (Boolean(pt) && pt === testStripped))
+        )
       );
     }) ?? null
   );
@@ -410,6 +450,7 @@ export function findGiftByName(
 export interface GiftNameLike {
   name?: string;
   nameEn?: string;
+  namePt?: string;
   giftName?: string;
   giftNameRaw?: string;
 }
@@ -433,6 +474,7 @@ export function getEquivalentGiftNames(
   } else if (nameOrGift && typeof nameOrGift === 'object') {
     add(nameOrGift.name);
     add(nameOrGift.nameEn);
+    add(nameOrGift.namePt);
     add(nameOrGift.giftName);
     add(nameOrGift.giftNameRaw);
   }
@@ -445,16 +487,35 @@ export function getEquivalentGiftNames(
       }
     }
     for (const gift of list) {
+      const ptName = gift.namePt || DEFAULT_GIFT_PT_NAMES[String(gift.id)] || '';
       const es = stripCoinSuffix(gift.name);
       const en = stripCoinSuffix(gift.nameEn);
-      if (es === current || en === current) {
+      const pt = stripCoinSuffix(ptName);
+      if (es === current || en === current || (Boolean(pt) && pt === current)) {
         add(gift.name);
         add(gift.nameEn);
+        if (ptName) add(ptName);
       }
     }
   }
 
   return [...names];
+}
+
+export function localizeCatalogForLanguage(
+  catalog: readonly GiftCatalogItem[],
+  locale: AppLocale = 'es'
+): GiftCatalogItem[] {
+  return catalog.map((item) => {
+    const ptName = item.namePt || DEFAULT_GIFT_PT_NAMES[String(item.id)] || '';
+    if (locale === 'en' && item.nameEn) {
+      return { ...item, name: item.nameEn, ...(ptName ? { namePt: ptName } : {}) };
+    }
+    if (locale === 'pt' && ptName) {
+      return { ...item, name: ptName, namePt: ptName };
+    }
+    return ptName ? { ...item, namePt: ptName } : { ...item };
+  });
 }
 
 export function detectSystemLanguage({ locale }: { locale?: string } = {}): string {
@@ -509,11 +570,15 @@ export function mergeGifts(
     const coins = Math.max(1, Number(gift.coins || existing?.coins || 1));
     const name = String(gift.name || existing?.name || gift.nameEn || 'Regalo').trim();
     const nameEn = String(gift.nameEn || existing?.nameEn || name).trim();
+    const namePt = String(
+      gift.namePt || existing?.namePt || DEFAULT_GIFT_PT_NAMES[id] || ''
+    ).trim();
     const imageUrl = String(gift.imageUrl || existing?.imageUrl || '').trim();
     byId.set(id, {
       id,
       name: isDefault && existing?.name ? existing.name : name,
       nameEn,
+      ...(namePt ? { namePt } : {}),
       coins,
       popular: popularIds.has(id) || (isDefault && Boolean(gift.popular)),
       imageUrl
@@ -542,26 +607,28 @@ function cachePath(userDataDir: string): string {
 
 export function loadGiftsCatalog(
   userDataDir?: string,
-  { region }: { region?: string } = {}
+  { region, language }: { region?: string; language?: string } = {}
 ): GiftCatalogItem[] {
   if (!userDataDir) {
     activeCatalog = mergeGifts(DEFAULT_GIFTS, []);
     return activeCatalog;
   }
   const expectedRegion = String(region || detectSystemRegion()).toUpperCase();
+  const expectedLang = language ? String(language).toLowerCase() : '';
   try {
     const file = cachePath(userDataDir);
     if (fs.existsSync(file)) {
       const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as {
         region?: unknown;
+        language?: unknown;
         gifts?: unknown;
       };
-      if (
-        parsed &&
-        !Array.isArray(parsed) &&
-        Array.isArray(parsed.gifts) &&
-        String(parsed.region || '').toUpperCase() === expectedRegion
-      ) {
+      const regionMatch = String(parsed?.region || '').toUpperCase() === expectedRegion;
+      const langMatch =
+        !expectedLang ||
+        !parsed?.language ||
+        String(parsed.language).toLowerCase() === expectedLang;
+      if (parsed && !Array.isArray(parsed) && Array.isArray(parsed.gifts) && regionMatch && langMatch) {
         activeCatalog = mergeGifts(DEFAULT_GIFTS, parsed.gifts as PartialGiftItem[]);
         return activeCatalog;
       }

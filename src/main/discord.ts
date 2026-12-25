@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
+import { t, type AppLocale } from '../shared/i18n';
 import type { DiscordConfig } from '../shared/types';
 
 export const DISCORD_CLIENT_ID = '1583004108712058985';
@@ -9,6 +10,21 @@ export const DISCORD_REDIRECT_URI = `http://127.0.0.1:${DISCORD_REDIRECT_PORT}/c
 export const DISCORD_AUTHORIZE_URL = 'https://discord.com/oauth2/authorize';
 export const DISCORD_TOKEN_URL = 'https://discord.com/api/oauth2/token';
 export const DISCORD_DEFAULT_MESSAGE = '🔴 ¡{usuario} está en vivo en TikTok! {url}';
+
+export function getDiscordDefaultMessage(locale: AppLocale = 'es'): string {
+  return t(locale, 'discord.defaultMessage');
+}
+
+export function isBuiltinDiscordDefault(message: string | undefined): boolean {
+  const clean = String(message || '').trim();
+  if (!clean) return true;
+  return (
+    clean === DISCORD_DEFAULT_MESSAGE ||
+    clean === getDiscordDefaultMessage('es') ||
+    clean === getDiscordDefaultMessage('en') ||
+    clean === getDiscordDefaultMessage('pt')
+  );
+}
 export const DISCORD_NOTIFY_WINDOW_MS = 30 * 60 * 1000;
 export const DISCORD_OAUTH_TIMEOUT_MS = 2 * 60 * 1000;
 const SEND_TIMEOUT_MS = 8000;
@@ -89,10 +105,14 @@ export function redactWebhookUrl(value: string): string {
 export function formatLiveMessage(
   template: string,
   { usuario, url }: { usuario: string; url: string },
-  mentionEveryone = false
+  mentionEveryone = false,
+  locale: AppLocale = 'es'
 ): string {
-  const base = (template || '').trim() || DISCORD_DEFAULT_MESSAGE;
-  const text = base.replace(/\{usuario\}/g, usuario).replace(/\{url\}/g, url);
+  const base = (template || '').trim() || getDiscordDefaultMessage(locale);
+  const text = base
+    .replace(/\{usuario\}/g, usuario)
+    .replace(/\{user\}/g, usuario)
+    .replace(/\{url\}/g, url);
   const full = mentionEveryone ? `@everyone ${text}` : text;
   return full.slice(0, MAX_MESSAGE_LENGTH);
 }
@@ -191,8 +211,8 @@ export interface OAuthCallbackHandle {
   close: () => void;
 }
 
-function htmlPage(title: string, text: string): string {
-  return `<!doctype html><html lang="es"><meta charset="utf-8"><title>TikTato</title><body style="font-family:system-ui,sans-serif;text-align:center;margin-top:20vh"><h2>${title}</h2><p>${text}</p></body></html>`;
+function htmlPage(title: string, text: string, locale: AppLocale = 'es'): string {
+  return `<!doctype html><html lang="${locale}"><meta charset="utf-8"><title>TikTato</title><body style="font-family:system-ui,sans-serif;text-align:center;margin-top:20vh"><h2>${title}</h2><p>${text}</p></body></html>`;
 }
 
 /**
@@ -203,12 +223,14 @@ export function waitForOAuthCallback({
   state,
   port = DISCORD_REDIRECT_PORT,
   timeoutMs = DISCORD_OAUTH_TIMEOUT_MS,
-  onListening
+  onListening,
+  locale = 'es'
 }: {
   state: string;
   port?: number;
   timeoutMs?: number;
   onListening?: (port: number) => void;
+  locale?: AppLocale;
 }): OAuthCallbackHandle {
   let server: http.Server | null = null;
   let timer: NodeJS.Timeout | null = null;
@@ -240,21 +262,27 @@ export function waitForOAuthCallback({
       }
       const send = (code: number, title: string, text: string): void => {
         res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', Connection: 'close' });
-        res.end(htmlPage(title, text));
+        res.end(htmlPage(title, text, locale));
       };
       if (url.searchParams.get('state') !== state) {
         // No cancela el flujo: puede ser una petición ajena.
-        send(400, 'Solicitud no válida', 'Vuelve a TikTato e inténtalo de nuevo.');
+        send(400, t(locale, 'discord.oauth.invalidTitle'), t(locale, 'discord.oauth.invalidBody'));
         return;
       }
       const error = url.searchParams.get('error');
       if (error) {
-        send(200, 'Conexión cancelada', 'Puedes cerrar esta pestaña y volver a TikTato.');
+        send(
+          200,
+          t(locale, 'discord.oauth.cancelledTitle'),
+          t(locale, 'discord.oauth.cancelledBody')
+        );
         settle(() =>
           reject(
             new DiscordError(
               'cancelled',
-              error === 'access_denied' ? 'Cancelaste la conexión con Discord.' : `Discord devolvió: ${error}`
+              error === 'access_denied'
+                ? t(locale, 'discord.oauth.deniedError')
+                : t(locale, 'discord.oauth.discordError', { error })
             )
           )
         );
@@ -262,10 +290,10 @@ export function waitForOAuthCallback({
       }
       const code = url.searchParams.get('code');
       if (!code) {
-        send(400, 'Solicitud no válida', 'Falta el código de autorización.');
+        send(400, t(locale, 'discord.oauth.invalidTitle'), t(locale, 'discord.oauth.missingCode'));
         return;
       }
-      send(200, '✅ ¡Listo!', 'TikTato quedó conectado a Discord. Ya puedes cerrar esta pestaña.');
+      send(200, t(locale, 'discord.oauth.successTitle'), t(locale, 'discord.oauth.successBody'));
       settle(() => resolve(code));
     });
     server = srv;
@@ -275,8 +303,8 @@ export function waitForOAuthCallback({
           new DiscordError(
             err.code === 'EADDRINUSE' ? 'port-busy' : 'exchange-failed',
             err.code === 'EADDRINUSE'
-              ? `El puerto ${port} está ocupado. Cierra la otra aplicación e inténtalo de nuevo.`
-              : `No se pudo iniciar el servidor local: ${err.message}`
+              ? t(locale, 'discord.oauth.portBusy', { port })
+              : t(locale, 'discord.oauth.serverError', { message: err.message })
           )
         )
       );
@@ -286,7 +314,7 @@ export function waitForOAuthCallback({
       if (onListening && address && typeof address === 'object') onListening(address.port);
     });
     timer = setTimeout(() => {
-      settle(() => reject(new DiscordError('timeout', 'Se agotó el tiempo de espera (2 min).')));
+      settle(() => reject(new DiscordError('timeout', t(locale, 'discord.oauth.timeout'))));
     }, timeoutMs);
   });
 
@@ -344,12 +372,14 @@ export async function connectDiscord({
   openExternal,
   fetchImpl = fetch,
   port = DISCORD_REDIRECT_PORT,
-  timeoutMs = DISCORD_OAUTH_TIMEOUT_MS
+  timeoutMs = DISCORD_OAUTH_TIMEOUT_MS,
+  locale = 'es'
 }: {
   openExternal: (url: string) => Promise<void> | void;
   fetchImpl?: FetchLike;
   port?: number;
   timeoutMs?: number;
+  locale?: AppLocale;
 }): Promise<WebhookGrant> {
   const { verifier, challenge } = generatePkce();
   const state = generateState();
@@ -357,7 +387,7 @@ export async function connectDiscord({
   const ready = new Promise<number>((resolve) => {
     listening = resolve;
   });
-  const handle = waitForOAuthCallback({ state, port, timeoutMs, onListening: listening });
+  const handle = waitForOAuthCallback({ state, port, timeoutMs, onListening: listening, locale });
   try {
     const bound = await Promise.race([ready, handle.promise.then(() => 0)]);
     const redirectUri = port === DISCORD_REDIRECT_PORT ? DISCORD_REDIRECT_URI : `http://127.0.0.1:${bound}/callback`;

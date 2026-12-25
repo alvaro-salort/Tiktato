@@ -1,3 +1,7 @@
+import type { AppLocale, LanguagePreference } from './i18n';
+
+export type { AppLocale, LanguagePreference };
+
 export type EventType = 'gift' | 'follow' | 'share' | 'like' | 'chat' | 'subscribe' | 'join';
 
 export type ThemePreference = 'light' | 'dark' | 'auto';
@@ -68,6 +72,7 @@ export interface GiftCatalogItem {
   id: string;
   name: string;
   nameEn: string;
+  namePt?: string;
   coins: number;
   popular: boolean;
   imageUrl: string;
@@ -92,6 +97,7 @@ export interface OverlayRuntimeConfig {
   showGiftImage: boolean;
   durationMs: number;
   masterVolume: number;
+  language?: AppLocale;
 }
 
 export type JarGiftFilterType = 'allGifts' | 'minimumValue' | 'selectedGifts';
@@ -298,6 +304,7 @@ export interface AppConfig {
   masterVolume: number;
   playInDashboard: boolean;
   theme: ThemePreference;
+  language: LanguagePreference;
   sessionIdEncrypted: string;
   ttTargetIdcEncrypted: string;
   fishApiKeyEncrypted: string;
@@ -318,6 +325,8 @@ export interface PublicConfig {
   masterVolume: number;
   playInDashboard: boolean;
   theme: ThemePreference;
+  language: LanguagePreference;
+  resolvedLanguage: AppLocale;
   hasSession: boolean;
   hasFishApiKey: boolean;
   encryptionAvailable: boolean;

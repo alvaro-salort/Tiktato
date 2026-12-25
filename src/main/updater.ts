@@ -1,5 +1,6 @@
 import { app, type BrowserWindow } from 'electron';
 import { autoUpdater } from 'electron-updater';
+import { t, type AppLocale } from '../shared/i18n';
 import { IPC_CHANNELS } from '../shared/ipc';
 import type { UpdateStatus } from '../shared/types';
 import type { AppLogger } from './logger';
@@ -7,6 +8,7 @@ import type { AppLogger } from './logger';
 export interface SetupAutoUpdaterOptions {
   getMainWindow: () => BrowserWindow | null;
   logger?: AppLogger;
+  getLocale?: () => AppLocale;
 }
 
 export interface UpdaterApi {
@@ -18,7 +20,8 @@ export interface UpdaterApi {
 
 export function setupAutoUpdater({
   getMainWindow,
-  logger
+  logger,
+  getLocale = () => 'es'
 }: SetupAutoUpdaterOptions): UpdaterApi | null {
   const log = logger ?? console;
 
@@ -90,7 +93,7 @@ export function setupAutoUpdater({
     download: () => autoUpdater.downloadUpdate(),
     install: () => {
       if (!updateReady) {
-        return { ok: false, error: 'No hay ninguna actualización descargada lista para instalar.' };
+        return { ok: false, error: t(getLocale(), 'update.notReady') };
       }
       isUpdaterQuitting = true;
       setImmediate(() => autoUpdater.quitAndInstall(true, true));

@@ -1,3 +1,4 @@
+import { localeFromVoiceLanguage, type AppLocale } from './i18n';
 import type {
   FishSynthesizeRequest,
   FishSynthesizeResult,
@@ -5,6 +6,8 @@ import type {
   TtsConfig,
   TtsVoiceProvider
 } from './types';
+
+export { localeFromVoiceLanguage };
 
 export const MAX_CHAT_AGE_MS = 20_000;
 
@@ -157,14 +160,22 @@ export function shouldReadChatMessage(
   return false;
 }
 
-export function formatGiftTTS(username: unknown, giftName: unknown, count = 1): string {
-  const name = String(username || 'Alguien').trim();
-  const gift = String(giftName || 'un regalo').trim();
+export function formatGiftTTS(
+  username: unknown,
+  giftName: unknown,
+  count = 1,
+  locale: AppLocale = 'es'
+): string {
+  const defaultUser = locale === 'en' ? 'Someone' : locale === 'pt' ? 'Alguém' : 'Alguien';
+  const defaultGift = locale === 'en' ? 'a gift' : locale === 'pt' ? 'um presente' : 'un regalo';
+  const verb = locale === 'en' ? 'sent' : locale === 'pt' ? 'enviou' : 'envió';
+  const name = String(username || defaultUser).trim();
+  const gift = String(giftName || defaultGift).trim();
   const repeat = Number(count) || 1;
   if (repeat > 1) {
-    return `${name} envió ${repeat} ${gift}`;
+    return `${name} ${verb} ${repeat} ${gift}`;
   }
-  return `${name} envió ${gift}`;
+  return `${name} ${verb} ${gift}`;
 }
 
 export class TTSQueue {

@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { TikTokLiveClient } from 'piratetok-live-js';
+import { t, type AppLocale } from '../shared/i18n';
 import type { NormalizedEvent, StreamEvent, TikTokStatus } from '../shared/types';
 import { normalizeTikTokEvent } from './events';
 import { detectSystemLanguage, detectSystemRegion } from './gifts-catalog';
@@ -19,48 +20,49 @@ export function cleanUsername(input: unknown): string {
     .slice(0, 80);
 }
 
-export function friendlyError(error: unknown): string {
+export function friendlyError(error: unknown, locale: AppLocale = 'es'): string {
   const errObj = error && typeof error === 'object' ? (error as Record<string, unknown>) : null;
   const nestedError =
     errObj?.error && typeof errObj.error === 'object'
       ? (errObj.error as Record<string, unknown>)
       : null;
 
+  const fallbackUnknown = t(locale, 'tiktok.err.unknown');
   const name = String(errObj?.name || errObj?.code || '');
   const message = String(
     errObj?.message ||
       nestedError?.message ||
       errObj?.reason ||
-      (errObj ? name || 'Error desconocido' : error) ||
-      'Error desconocido'
+      (errObj ? name || fallbackUnknown : error) ||
+      fallbackUnknown
   );
 
   if (/STREAM_SUSPENDED|suspendido/i.test(`${name} ${message}`)) {
-    return 'El directo fue suspendido por TikTok (STREAM_SUSPENDED).';
+    return t(locale, 'tiktok.err.suspended');
   }
   if (/UserNotFound|ProfileNotFound|user .* does not exist|profile not found/i.test(`${name} ${message}`)) {
-    return 'TikTok no encuentra ese usuario. Revisa el uniqueId de la URL de tu perfil. Para un LIVE de prueba, inicia sesión con QR o usa un room ID manual.';
+    return t(locale, 'tiktok.err.userNotFound');
   }
   if (/HostNotOnline|UserOffline|not currently live|offline/i.test(`${name} ${message}`)) {
-    return 'Ese usuario no está en directo ahora mismo. Inicia el LIVE y espera 1–2 minutos.';
+    return t(locale, 'tiktok.err.offline');
   }
   if (/AgeRestricted|18\+/i.test(`${name} ${message}`)) {
-    return 'La sala es +18. Añade tu sesión de TikTok en “Sesión opcional” y vuelve a intentarlo.';
+    return t(locale, 'tiktok.err.ageRestricted');
   }
   if (/SessionRequired/i.test(`${name} ${message}`)) {
-    return 'TikTok pide una sesión iniciada para esta sala. Añade sessionid y tt-target-idc en “Sesión opcional”.';
+    return t(locale, 'tiktok.err.sessionRequired');
   }
   if (/DeviceBlocked/i.test(`${name} ${message}`)) {
-    return 'TikTok bloqueó temporalmente este dispositivo. Espera unos minutos o cambia de red.';
+    return t(locale, 'tiktok.err.deviceBlocked');
   }
   if (/TikTokBlocked|429|rate|blocked/i.test(`${name} ${message}`)) {
-    return 'TikTok limitó la conexión temporalmente. Espera un minuto y vuelve a intentarlo.';
+    return t(locale, 'tiktok.err.rateLimited');
   }
   if (/TtwidMissing/i.test(`${name} ${message}`)) {
-    return 'No se pudo obtener el identificador anónimo de TikTok. Revisa la conexión y reintenta.';
+    return t(locale, 'tiktok.err.ttwidMissing');
   }
   if (/fetch|network|ECONN|ENOTFOUND|timeout/i.test(message)) {
-    return 'No se pudo conectar con TikTok. Revisa tu conexión a Internet.';
+    return t(locale, 'tiktok.err.network');
   }
   return message;
 }
@@ -189,10 +191,12 @@ export interface TikTokConnectArgs {
 
 export interface TikTokServiceOptions {
   logger?: Pick<AppLogger, 'info' | 'warn' | 'error'> | Console;
+  getLocale?: () => AppLocale;
 }
 
 export class TikTokService extends EventEmitter {
   private readonly logger: Pick<AppLogger, 'info' | 'warn' | 'error'> | Console;
+  private readonly getLocale: () => AppLocale;
   private client: TikTokLiveClient | null = null;
   private status: TikTokStatus = {
     state: 'disconnected',
@@ -218,9 +222,11 @@ export class TikTokService extends EventEmitter {
   private backlogBuffer: StreamEvent[] = [];
   private backlogScheduled = false;
 
-  constructor({ logger }: TikTokServiceOptions = {}) {
+  constructor({ logger, getLocale = () => 'es' }: TikTokServiceOptions = {}) {
     super();
     this.logger = logger || console;
+    this.getLocale = getLocale;
+    this.status.message = t(getLocale(), 'tiktok.status.disconnected');
   }
 
   getStatus(): TikTokStatus {
@@ -284,7 +290,7 @@ export class TikTokService extends EventEmitter {
       paused: false,
       reconnecting: false,
       retryIn: 0,
-      message: 'El directo terminó.',
+      message: t(this.getLocale(), 'tiktok.status.ended'),
       viewerCount: 0
     });
     if (!this.intentionalDisconnect && this.lastConnectArgs) {
@@ -300,16 +306,19 @@ export class TikTokService extends EventEmitter {
       this.setStatus({
         state: 'connected',
         paused: true,
-        message: 'El directo está en pausa.'
+        message: t(this.getLocale(), 'tiktok.status.paused')
       });
       this.emit('control', { action: 1, status: 'paused', data });
       return;
     }
     if (action === 2) {
+      const loc = this.getLocale();
       this.setStatus({
         state: 'connected',
         paused: false,
-        message: clean ? `Conectado a @${clean}` : `Conectado a la sala ${this.status.roomId}`
+        message: clean
+          ? t(loc, 'tiktok.status.connectedUser', { user: clean })
+          : t(loc, 'tiktok.status.connectedRoom', { roomId: this.status.roomId || '' })
       });
       this.emit('control', { action: 2, status: 'resumed', data });
       return;
@@ -327,7 +336,7 @@ export class TikTokService extends EventEmitter {
         state: 'error',
         paused: false,
         suspended: true,
-        message: 'El directo fue suspendido por TikTok (STREAM_SUSPENDED).',
+        message: t(this.getLocale(), 'tiktok.err.suspended'),
         viewerCount: 0
       });
       this.emit('control', { action: 4, status: 'suspended', data });
@@ -445,7 +454,7 @@ export class TikTokService extends EventEmitter {
         state: 'connecting',
         reconnecting: true,
         retryIn: secondsLeft,
-        message: `Buscando directo... reintentando en ${secondsLeft}s`
+        message: t(this.getLocale(), 'tiktok.status.pollingCountdown', { seconds: secondsLeft })
       });
     };
 
@@ -485,7 +494,7 @@ export class TikTokService extends EventEmitter {
               state: 'connecting',
               reconnecting: true,
               retryIn: 0,
-              message: 'Buscando directo... comprobando...'
+              message: t(this.getLocale(), 'tiktok.status.pollingChecking')
             });
             latestRoomId = await resolveRoomId(clean, cookie);
           } catch {
@@ -565,7 +574,9 @@ export class TikTokService extends EventEmitter {
       roomId: manualRoom,
       reconnecting: false,
       retryIn: 0,
-      message: manualRoom ? `Conectando a la sala ${manualRoom}…` : `Conectando con @${clean}…`,
+      message: manualRoom
+        ? t(this.getLocale(), 'tiktok.status.connectingRoom', { roomId: manualRoom })
+        : t(this.getLocale(), 'tiktok.status.connectingUser', { user: clean }),
       viewerCount: 0,
       paused: false,
       suspended: false
@@ -644,7 +655,7 @@ export class TikTokService extends EventEmitter {
       client.on(EventType.reconnecting, () => {
         if (isStale()) return;
         this.beginBacklogWindow();
-        this.setStatus({ state: 'connecting', message: 'Reconectando con TikTok…' });
+        this.setStatus({ state: 'connecting', message: t(this.getLocale(), 'tiktok.status.reconnecting') });
       });
       client.on(EventType.disconnected, () => {
         if (isStale()) return;
@@ -657,7 +668,7 @@ export class TikTokService extends EventEmitter {
             paused: false,
             reconnecting: false,
             retryIn: 0,
-            message: 'TikTok cerró la conexión.',
+            message: t(this.getLocale(), 'tiktok.status.closed'),
             viewerCount: 0
           });
           if (this.lastConnectArgs) {
@@ -671,7 +682,7 @@ export class TikTokService extends EventEmitter {
         if (this.status.state === 'connected') {
           this.setStatus({
             state: 'error',
-            message: friendlyError(error)
+            message: friendlyError(error, this.getLocale())
           });
         }
       });
@@ -722,7 +733,9 @@ export class TikTokService extends EventEmitter {
         suspended: false,
         reconnecting: false,
         retryIn: 0,
-        message: clean ? `Conectado a @${clean}` : `Conectado a la sala ${connectedRoomId}`,
+        message: clean
+          ? t(this.getLocale(), 'tiktok.status.connectedUser', { user: clean })
+          : t(this.getLocale(), 'tiktok.status.connectedRoom', { roomId: connectedRoomId }),
         viewerCount: 0
       });
       this.logger.info?.(
@@ -736,7 +749,7 @@ export class TikTokService extends EventEmitter {
       if (isStale()) {
         return this.getStatus();
       }
-      const message = friendlyError(error);
+      const message = friendlyError(error, this.getLocale());
       this.setStatus({ state: 'error', reconnecting: false, retryIn: 0, message });
       this.logger.error?.('[tiktok] no se pudo conectar', error);
       if (!this.intentionalDisconnect && this.lastConnectArgs) {
@@ -769,7 +782,7 @@ export class TikTokService extends EventEmitter {
         suspended: false,
         reconnecting: false,
         retryIn: 0,
-        message: 'Sin conexión',
+        message: t(this.getLocale(), 'tiktok.status.disconnected'),
         viewerCount: 0
       });
     }

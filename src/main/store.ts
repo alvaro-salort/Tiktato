@@ -2,6 +2,13 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createDefaultDiscord, normalizeDiscord } from './discord';
+import {
+  normalizeLanguagePreference,
+  resolveLanguagePreference,
+  toBcp47Locale,
+  type AppLocale,
+  type LanguagePreference
+} from '../shared/i18n';
 import type {
   AlertRule,
   AppConfig,
@@ -150,7 +157,13 @@ export function createDefaultTtsConfig(): TtsConfig {
   };
 }
 
-export function createDefaultConfig(): AppConfig {
+export function createDefaultConfig({
+  systemLocale
+}: { systemLocale?: string } = {}): AppConfig {
+  const defaultTts = createDefaultTtsConfig();
+  if (systemLocale) {
+    defaultTts.voiceLanguage = toBcp47Locale(resolveLanguagePreference('auto', systemLocale));
+  }
   return {
     version: CONFIG_VERSION,
     username: '',
@@ -158,6 +171,7 @@ export function createDefaultConfig(): AppConfig {
     masterVolume: 0.8,
     playInDashboard: false,
     theme: 'auto',
+    language: 'auto',
     sessionIdEncrypted: '',
     ttTargetIdcEncrypted: '',
     fishApiKeyEncrypted: '',
@@ -170,7 +184,7 @@ export function createDefaultConfig(): AppConfig {
       durationMs: 5000
     },
     jar: createDefaultJarConfig(),
-    tts: createDefaultTtsConfig(),
+    tts: defaultTts,
     rules: defaultRules(),
     sounds: [],
     soundsPlayEveryStreak: true,
@@ -438,6 +452,7 @@ export function normalizeConfig(input: unknown): AppConfig {
     source.theme === 'light' || source.theme === 'dark' || source.theme === 'auto'
       ? source.theme
       : defaults.theme;
+  const language: LanguagePreference = normalizeLanguagePreference(source.language);
 
   return {
     version: CONFIG_VERSION,
@@ -446,6 +461,7 @@ export function normalizeConfig(input: unknown): AppConfig {
     masterVolume: clampNumber(source.masterVolume, defaults.masterVolume, 0, 1),
     playInDashboard: source.playInDashboard === true,
     theme,
+    language,
     sessionIdEncrypted: String(source.sessionIdEncrypted || ''),
     ttTargetIdcEncrypted: String(source.ttTargetIdcEncrypted || ''),
     fishApiKeyEncrypted: String(source.fishApiKeyEncrypted || ''),
@@ -885,9 +901,11 @@ export function buildPublicConfig(
   jarState: JarState = createDefaultJarState(),
   {
     overlayUrl = '',
-    encryptionAvailable = false
-  }: { overlayUrl?: string; encryptionAvailable?: boolean } = {}
+    encryptionAvailable = false,
+    resolvedLanguage
+  }: { overlayUrl?: string; encryptionAvailable?: boolean; resolvedLanguage?: AppLocale } = {}
 ): PublicConfig {
+  const language = normalizeLanguagePreference(config.language);
   return {
     version: config.version,
     username: config.username,
@@ -895,6 +913,8 @@ export function buildPublicConfig(
     masterVolume: config.masterVolume,
     playInDashboard: config.playInDashboard,
     theme: config.theme,
+    language,
+    resolvedLanguage: resolvedLanguage || resolveLanguagePreference(language),
     hasSession: Boolean(config.sessionIdEncrypted),
     hasFishApiKey: Boolean(config.fishApiKeyEncrypted),
     encryptionAvailable: Boolean(encryptionAvailable),

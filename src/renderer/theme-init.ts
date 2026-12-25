@@ -2,6 +2,7 @@ import type { ResolvedTheme } from '../shared/types';
 import { isNightTime } from '../shared/utils';
 
 const THEME_STORAGE_KEY = 'tiktato.theme';
+const LANG_STORAGE_KEY = 'tiktato.lang';
 
 export function resolveInitialTheme(
   preference: string | null | undefined,
@@ -15,10 +16,16 @@ export function resolveInitialTheme(
 
 if (typeof document !== 'undefined') {
   let preference = '';
+  let savedLang = '';
   try {
     preference = localStorage.getItem(THEME_STORAGE_KEY) || '';
+    savedLang = localStorage.getItem(LANG_STORAGE_KEY) || '';
   } catch {
     preference = '';
+    savedLang = '';
   }
   document.documentElement.dataset.theme = resolveInitialTheme(preference);
+  if (savedLang === 'es' || savedLang === 'en' || savedLang === 'pt') {
+    document.documentElement.lang = savedLang;
+  }
 }

@@ -1,45 +1,48 @@
 # TikTato
 
-[![Versión](https://img.shields.io/github/v/release/alvaro-salort/Tiktato?style=for-the-badge&logo=github&logoColor=white&color=2ea44f&label=VERSION)](https://github.com/alvaro-salort/Tiktato/releases/latest)
-[![Descargas](https://img.shields.io/github/downloads/alvaro-salort/Tiktato/total?style=for-the-badge&logo=windows&logoColor=white&color=0078D4&label=DESCARGAS)](https://github.com/alvaro-salort/Tiktato/releases)
-[![Licencia](https://img.shields.io/badge/LICENCIA-GPLv3-E95420?style=for-the-badge&logo=gnu&logoColor=white)](LICENSE)
+**English** · [Español](README.es.md) · [Português](README.pt.md)
 
-App de escritorio gratuita y de código abierto para Windows. Conecta tu directo de TikTok LIVE con alertas de sonido, overlays y voz en tiempo real para OBS Studio y TikTok LIVE Studio.
+[![Version](https://img.shields.io/github/v/release/alvaro-salort/Tiktato?style=for-the-badge&logo=github&logoColor=white&color=2ea44f&label=VERSION)](https://github.com/alvaro-salort/Tiktato/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/alvaro-salort/Tiktato/total?style=for-the-badge&logo=windows&logoColor=white&color=0078D4&label=DOWNLOADS)](https://github.com/alvaro-salort/Tiktato/releases)
+[![License](https://img.shields.io/badge/LICENSE-GPLv3-E95420?style=for-the-badge&logo=gnu&logoColor=white)](LICENSE)
 
-> Proyecto independiente bajo GPLv3, sin afiliación con TikTok. Úsalo solo en directos y cuentas que tengas derecho a gestionar.
+Free, open-source desktop app for Windows. Connect your TikTok LIVE stream to real-time sound alerts, overlays, an interactive 2D Coin Jar, and chat TTS for OBS Studio and TikTok LIVE Studio — no account required, no subscriptions, no paywall.
 
-## Descargar
+> Independent project under GPLv3, not affiliated with TikTok. Only use it on streams and accounts you have the right to manage.
 
-- [Instalador de Windows (NSIS, con actualizaciones automáticas)](https://github.com/alvaro-salort/Tiktato/releases/latest)
-- [Versión portable para Windows](https://github.com/alvaro-salort/Tiktato/releases/latest)
+## Download
 
-Requiere Windows 10 u 11 de 64 bits.
+- [Windows Installer (NSIS, with automatic updates)](https://github.com/alvaro-salort/Tiktato/releases/latest)
+- [Portable version for Windows](https://github.com/alvaro-salort/Tiktato/releases/latest)
 
-![Panel principal de TikTato](docs/dashboard.png)
+Requires Windows 10 or 11 (64-bit).
 
-## Qué hace
+![TikTato dashboard](docs/en/dashboard.png)
 
-- **Alertas y sonidos:** asigna audios propios (MP3, WAV, OGG, M4A, AAC, FLAC o WEBM hasta 30 MB) o los 6 sonidos integrados a regalos, follows, shares, likes, suscripciones y entradas. Incluye catálogo de regalos según tu región y control unificado de rachas por regalo.
-- **Overlay de alertas:** fuente de navegador local transparente con token único para OBS Studio o ventana dedicada con fondo chroma (verde, azul, magenta, oscuro o transparente) para TikTok LIVE Studio.
-- **Frasco de donaciones 2D:** los regalos caen con física (Matter.js) y fusión progresiva dentro de un frasco SVG con meta, burbuja de alerta y ranking rotativo de donantes. Funciona como fuente de navegador en OBS Studio o como ventana chroma dedicada para TikTok LIVE Studio.
-- **Voz del chat y regalos (TTS):** usa las voces locales de Windows por defecto y admite Fish Audio con tu propia API key (BYOK), explorador con voces favoritas (`Favoritas`), filtros por rol, atenuación automática de alertas al hablar (ducking real en OBS, LIVE Studio y el panel), filtro anti-spam y borrado automático en cola si un moderador elimina el mensaje.
-- **Privacidad y apariencia:** las sesiones de TikTok y claves de API se cifran localmente con DPAPI de Windows (`safeStorage`). El tema cambia solo entre claro y oscuro según la hora (oscuro de 20:00 a 07:00) o se fija manualmente.
+## Features
 
-![Frasco de donaciones](docs/jar.png)
+- **Sound alerts & rules:** assign your own audio files (MP3, WAV, OGG, M4A, AAC, FLAC, or WEBM up to 30 MB) or the 6 built-in sounds to gifts, follows, shares, likes, subscriptions, and joins. Includes a regional TikTok gift catalog and unified combo/streak control.
+- **Alert overlay:** transparent local browser source with a unique token for OBS Studio, or a dedicated chroma-key window (green, blue, magenta, dark, or transparent) for TikTok LIVE Studio.
+- **Interactive 2D Coin Jar:** gifts fall with real physics (Matter.js) and Suika-style merging inside an SVG jar with a coin goal, pop-up alert bubble, and rotating top-donor leaderboard. Works as a browser source in OBS Studio or as a dedicated chroma window in TikTok LIVE Studio.
+- **Chat & gift voice (TTS):** uses Windows local voices by default and supports Fish Audio with your own API key (BYOK), favorites browser, role filters, real alert ducking across OBS, LIVE Studio, and the dashboard, anti-spam filtering, and automatic queue cleanup when a moderator deletes a message.
+- **Multilingual (EN / ES / PT-BR):** auto-detects your OS language and lets you switch anytime under **Settings → General → Language**.
+- **Privacy & appearance:** TikTok sessions and API keys are encrypted locally with Windows DPAPI (`safeStorage`). Automatic light/dark theme follows the clock (dark from 20:00 to 07:00) or can be pinned manually.
 
-## Aviso en Discord al prender el live
+![2D Coin Jar in action](docs/jar-demo.gif)
 
-En **Ajustes → Integraciones → Avisos en Discord**, pulsa **Conectar Discord**, elige el canal y listo: al conectarte a tu live TikTato publica un aviso (máximo uno cada 30 min, las reconexiones no repiten). Puedes personalizar el mensaje con `{usuario}` y `{url}`, mencionar `@everyone` y enviar una prueba. Como alternativa existe «usar webhook manual». Solo avisa con TikTato abierto; no se guardan tokens de Discord, solo la URL del webhook.
+## Discord Live Alerts
 
-## Versión portable y actualizaciones
+Under **Settings → Integrations → Discord alerts**, click **Connect Discord**, pick a channel, and you are done: whenever you go live, TikTato posts a notification (at most once per live / 30 min — reconnects will not spam). Customize the message with `{usuario}` / `{user}` and `{url}`, toggle `@everyone`, and send a test message. Manual webhook URLs are also supported. No Discord tokens are stored, only the webhook URL.
 
-La versión instalada con NSIS (`Tiktato-Setup-*.exe`) se actualiza sola desde GitHub Releases sin pedir permisos de administrador. La portable no puede auto-actualizarse porque Windows bloquea el ejecutable mientras corre.
+## Portable Version & Updates
 
-Si usas la portable en un pendrive, crea una carpeta `tiktato-data` junto al `.exe` para guardar allí la configuración y los sonidos en vez de `%APPDATA%\tiktato`. Las sesiones y claves cifradas con DPAPI dependen de cada PC, así que al cambiar de equipo tendrás que volver a iniciar sesión.
+The NSIS installer (`Tiktato-Setup-*.exe`) updates automatically from GitHub Releases without requiring admin rights. The portable build cannot self-update because Windows locks the running executable.
 
-## Desarrollo
+If you run the portable build from a USB drive, create a `tiktato-data` folder next to the `.exe` to store your config and sounds there instead of `%APPDATA%\tiktato`. Sessions and DPAPI-encrypted keys are tied to each PC, so you will need to sign in again on a new machine.
 
-Requiere Node.js 22 o superior (TypeScript + Preact + esbuild):
+## Development
+
+Requires Node.js 22 or newer (TypeScript + Preact + esbuild):
 
 ```bash
 git clone https://github.com/alvaro-salort/Tiktato.git
@@ -50,12 +53,16 @@ npm test
 npm start
 ```
 
-Para generar el instalador NSIS y el portable en `dist/`:
+To build the NSIS installer and portable executable in `dist/`:
 
 ```bash
 npm run dist
 ```
 
-## Licencia
+## Contributing
+
+Bug reports, ideas, translations, and pull requests are welcome. If TikTato helps your streams, consider starring the repository!
+
+## License
 
 [GNU General Public License v3.0](LICENSE).

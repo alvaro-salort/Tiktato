@@ -10,6 +10,7 @@ import type {
   FishSynthesizeResult,
   FishTestKeyResult,
   JarConfig,
+  LanguagePreference,
   NormalizedEvent,
   PublicOverlayConfig,
   SoundFile,
@@ -86,6 +87,7 @@ export interface SettingsPatch {
   masterVolume?: number;
   playInDashboard?: boolean;
   theme?: ThemePreference;
+  language?: LanguagePreference;
   overlay?: Partial<PublicOverlayConfig>;
   jar?: Partial<JarConfig>;
   tts?: Partial<TtsConfig>;

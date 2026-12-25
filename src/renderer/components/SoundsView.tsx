@@ -1,5 +1,6 @@
 import type { TargetedSubmitEvent } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { getLocalizedBuiltinSounds, type AppLocale } from '../../shared/i18n';
 import type {
   ActivityItem,
   AlertRule,
@@ -8,21 +9,22 @@ import type {
   GiftCatalogItem,
   SoundFile
 } from '../../shared/types';
-import { BUILTIN_SOUNDS, formatNumber, normalizeGiftText, stripCoinSuffix } from '../../shared/utils';
+import { normalizeGiftText, stripCoinSuffix } from '../../shared/utils';
 import {
-  EVENT_LABELS,
-  QUICK_RULES,
   cleanGiftDisplayName,
   defaultSoundForNewGiftRule,
   findCatalogGift,
   findGeneralRule,
   findRuleForCatalogGift,
+  getEventLabels,
   getExtraGeneralRules,
   getFeaturedGiftsWithConfigured,
+  getQuickRules,
   getSoundDisplayName,
   getSpecificGiftRules,
   safeRendererImageUrl
 } from '../lib/helpers';
+import { useI18n } from '../lib/i18n-context';
 import { Icon, type IconName } from './Icons';
 
 export interface ConfirmPrompt {
@@ -85,11 +87,19 @@ function createEmptyDraft(sounds: readonly SoundFile[]): RuleDraft {
   };
 }
 
-function SoundSelectOptions({ customSounds }: { customSounds: readonly SoundFile[] }) {
+function SoundSelectOptions({
+  customSounds,
+  locale
+}: {
+  customSounds: readonly SoundFile[];
+  locale: AppLocale;
+}) {
+  const { t } = useI18n();
+  const builtins = getLocalizedBuiltinSounds(locale);
   return (
     <>
       {customSounds.length > 0 && (
-        <optgroup label="Tus sonidos">
+        <optgroup label={t('sounds.yourSoundsGroup')}>
           {customSounds.map((sound) => (
             <option key={sound.id} value={sound.id}>
               {sound.name}
@@ -97,33 +107,35 @@ function SoundSelectOptions({ customSounds }: { customSounds: readonly SoundFile
           ))}
         </optgroup>
       )}
-      <optgroup label="Sonidos incluidos">
-        {BUILTIN_SOUNDS.map((sound) => (
+      <optgroup label={t('sounds.builtinSoundsGroup')}>
+        {builtins.map((sound) => (
           <option key={sound.id} value={sound.id}>
             {sound.name}
           </option>
         ))}
       </optgroup>
-      <option value="__import__">+ Subir audio…</option>
+      <option value="__import__">{t('sounds.uploadOption')}</option>
     </>
   );
 }
 
 function ActivityDetail({ item }: { item: ActivityItem }) {
+  const { t, formatNum } = useI18n();
   if (item.type === 'gift') {
     return (
       <>
-        envió <strong>{item.giftName || 'un regalo'}</strong>
-        {item.repeatCount > 1 ? ` ×${formatNumber(item.repeatCount)}` : ''}
+        {t('sounds.activity.sentGift')}{' '}
+        <strong>{item.giftName || t('common.aGift')}</strong>
+        {item.repeatCount > 1 ? ` ×${formatNum(item.repeatCount)}` : ''}
       </>
     );
   }
-  if (item.type === 'follow') return <>empezó a seguirte</>;
-  if (item.type === 'share') return <>compartió el directo</>;
-  if (item.type === 'subscribe') return <>se suscribió al canal</>;
-  if (item.type === 'join') return <>entró al directo</>;
+  if (item.type === 'follow') return <>{t('sounds.activity.followed')}</>;
+  if (item.type === 'share') return <>{t('sounds.activity.shared')}</>;
+  if (item.type === 'subscribe') return <>{t('sounds.activity.subscribed')}</>;
+  if (item.type === 'join') return <>{t('sounds.activity.joined')}</>;
   if (item.type === 'chat') return <em>{item.comment || ''}</em>;
-  return <>envió {formatNumber(item.repeatCount)} likes</>;
+  return <>{t('sounds.activity.likes', { count: formatNum(item.repeatCount) })}</>;
 }
 
 function shouldIgnoreRowClick(target: EventTarget | null): boolean {
@@ -145,6 +157,10 @@ export function SoundsView({
   onConfirm,
   onShowToast
 }: SoundsViewProps) {
+  const { locale, t, formatNum } = useI18n();
+  const eventLabels = useMemo(() => getEventLabels(locale), [locale]);
+  const quickRules = useMemo(() => getQuickRules(locale), [locale]);
+
   const [editorOpen, setEditorOpen] = useState(false);
   const [editorAdvancedOpen, setEditorAdvancedOpen] = useState(false);
   const [draft, setDraft] = useState<RuleDraft>(() => createEmptyDraft(state.sounds));
@@ -173,6 +189,7 @@ export function SoundsView({
           (gift) =>
             normalizeGiftText(gift.name).includes(query) ||
             normalizeGiftText(gift.nameEn).includes(query) ||
+            normalizeGiftText(gift.namePt || '').includes(query) ||
             String(gift.coins).includes(query)
         )
       : gifts;
@@ -285,31 +302,35 @@ export function SoundsView({
     const updated = rules.map((item) => (item.id === rule.id ? { ...item, soundId } : item));
     await onSaveRules(
       updated,
-      `${rule.giftName || 'Regalo'}: ${getSoundDisplayName(soundId, customSounds)}`
+      `${rule.giftName || t('common.giftCap')}: ${getSoundDisplayName(soundId, customSounds, locale)}`
     );
   };
 
   const handleSpecificRuleDelete = async (rule: AlertRule) => {
+    const label = rule.giftName || eventLabels[rule.eventType];
     const ok = await onConfirm({
-      title: 'Eliminar regla',
-      message: `La regla de «${rule.giftName || EVENT_LABELS[rule.eventType]}» dejará de sonar. ¿Quieres eliminarla?`,
-      acceptLabel: 'Eliminar regla',
+      title: t('sounds.confirm.deleteRuleTitle'),
+      message: t('sounds.confirm.deleteRuleMessage', { label }),
+      acceptLabel: t('sounds.confirm.deleteRuleAccept'),
       destructive: true
     });
     if (!ok) return;
     await onSaveRules(
       rules.filter((item) => item.id !== rule.id),
-      `Regla de ${rule.giftName || EVENT_LABELS[rule.eventType]} eliminada`
+      t('sounds.toast.ruleDeleted', { label })
     );
   };
 
   const handleToggleRuleEnabled = async (rule: AlertRule, enabled: boolean, label: string) => {
     const updated = rules.map((item) => (item.id === rule.id ? { ...item, enabled } : item));
-    await onSaveRules(updated, enabled ? `${label} activado` : `${label} desactivado`);
+    await onSaveRules(
+      updated,
+      t(enabled ? 'sounds.toast.enabled' : 'sounds.toast.disabled', { label })
+    );
   };
 
   const handleQuickRuleSoundChange = async (
-    template: (typeof QUICK_RULES)[number],
+    template: (typeof quickRules)[number],
     existing: AlertRule | null,
     nextValue: string
   ) => {
@@ -336,11 +357,11 @@ export function SoundsView({
         order: nextRules.length
       });
     }
-    await onSaveRules(nextRules, `${template.label}: sonido actualizado`);
+    await onSaveRules(nextRules, t('sounds.toast.ruleSoundUpdated', { label: template.label }));
   };
 
   const handleQuickRuleToggle = async (
-    template: (typeof QUICK_RULES)[number],
+    template: (typeof quickRules)[number],
     existing: AlertRule | null,
     enabled: boolean
   ) => {
@@ -363,7 +384,7 @@ export function SoundsView({
     }
     await onSaveRules(
       nextRules,
-      enabled ? `${template.label} activado` : `${template.label} desactivado`
+      t(enabled ? 'sounds.toast.enabled' : 'sounds.toast.disabled', { label: template.label })
     );
   };
 
@@ -422,7 +443,7 @@ export function SoundsView({
 
     const saved = await onSaveRules(
       nextRules,
-      existingIdx >= 0 ? 'Regla actualizada' : 'Regla añadida'
+      existingIdx >= 0 ? t('sounds.toast.ruleUpdated') : t('sounds.toast.ruleAdded')
     );
     if (saved) {
       setEditorOpen(false);
@@ -446,18 +467,23 @@ export function SoundsView({
       : 'catalog';
 
   const editorAdvancedSummary = [
-    EVENT_LABELS[draft.eventType] || draft.eventType,
+    eventLabels[draft.eventType] || draft.eventType,
     editorMode === 'any'
-      ? 'Cualquier regalo'
+      ? t('sounds.summaryAnyGift')
       : editorMode === 'manual'
-        ? 'Manual (*)'
+        ? t('sounds.summaryManual')
         : '',
     draft.eventType === 'gift'
       ? draft.minCoins > 0
-        ? `Mín. ${formatNumber(draft.minCoins)} ${draft.minCoins === 1 ? 'moneda' : 'monedas'}`
-        : 'Sin mínimo'
+        ? t('sounds.summaryMinCoins', {
+            count: formatNum(draft.minCoins),
+            unit: t(draft.minCoins === 1 ? 'common.coin' : 'common.coins')
+          })
+        : t('sounds.summaryNoMin')
       : '',
-    draft.cooldownSeconds > 0 ? `${draft.cooldownSeconds}s cooldown` : 'Sin cooldown'
+    draft.cooldownSeconds > 0
+      ? t('sounds.summaryCooldown', { seconds: draft.cooldownSeconds })
+      : t('sounds.summaryNoCooldown')
   ]
     .filter(Boolean)
     .join(' · ');
@@ -468,7 +494,7 @@ export function SoundsView({
         <section>
           <div class="view-head">
             <div class="view-head-left">
-              <h1 class="view-title">Sonidos y reglas</h1>
+              <h1 class="view-title">{t('sounds.title')}</h1>
             </div>
             <div class="view-actions">
               <button
@@ -477,7 +503,7 @@ export function SoundsView({
                 onClick={onOpenSoundsLibrary}
               >
                 <Icon name="library" className="icon-sm" />
-                Biblioteca
+                {t('sounds.library')}
               </button>
               <button
                 class="btn btn-ghost btn-sm"
@@ -485,13 +511,13 @@ export function SoundsView({
                 onClick={() => void onImportSound()}
               >
                 <Icon name="upload" className="icon-sm" />
-                Subir audio
+                {t('sounds.uploadAudio')}
               </button>
               <button
                 class="icon-btn bordered"
                 type="button"
-                title="Opciones de audio y combos"
-                aria-label="Opciones de audio y combos"
+                title={t('sounds.audioSettingsTitle')}
+                aria-label={t('sounds.audioSettingsTitle')}
                 onClick={onOpenAudioSettings}
               >
                 <Icon name="settings" className="icon-sm" />
@@ -502,21 +528,21 @@ export function SoundsView({
                 onClick={() => openEditorForRule(null, true)}
               >
                 <Icon name="plus" className="icon-sm" />
-                Nueva regla
+                {t('sounds.newRule')}
               </button>
             </div>
           </div>
 
           <div class="group-label first">
-            <span>Regalos destacados</span>
+            <span>{t('sounds.featuredGifts')}</span>
           </div>
-          <div class="gifts-grid" aria-label="Regalos destacados">
+          <div class="gifts-grid" aria-label={t('sounds.featuredGifts')}>
             {featuredGifts.map((gift) => {
               const existing = findRuleForCatalogGift(rules, gift);
               const displayName = cleanGiftDisplayName(gift.name);
               const meta = existing
-                ? getSoundDisplayName(existing.soundId, customSounds)
-                : `${formatNumber(gift.coins)} ${gift.coins === 1 ? 'moneda' : 'monedas'}`;
+                ? getSoundDisplayName(existing.soundId, customSounds, locale)
+                : `${formatNum(gift.coins)} ${t(gift.coins === 1 ? 'common.coin' : 'common.coins')}`;
               const imgUrl = safeRendererImageUrl(gift.imageUrl);
               return (
                 <button
@@ -548,20 +574,22 @@ export function SoundsView({
           </div>
 
           {editorOpen && (
-            <div ref={editorRef} class="editor-panel" aria-label="Editor de regla">
+            <div ref={editorRef} class="editor-panel" aria-label={t('sounds.editorAria')}>
               <div class="editor-head">
                 <h3>
                   {draft.editingId
-                    ? `Editar regla · ${draft.giftName || EVENT_LABELS[draft.eventType]}`
+                    ? t('sounds.editorTitleEdit', {
+                        name: draft.giftName || eventLabels[draft.eventType]
+                      })
                     : draft.giftName
-                      ? `Nueva regla · ${draft.giftName}`
-                      : 'Nueva regla'}
+                      ? t('sounds.editorTitleNew', { name: draft.giftName })
+                      : t('sounds.newRule')}
                 </h3>
                 <button
                   class="icon-btn"
                   type="button"
-                  aria-label="Cerrar editor"
-                  title="Cerrar editor"
+                  aria-label={t('sounds.editorCloseAria')}
+                  title={t('sounds.editorCloseAria')}
                   onClick={() => setEditorOpen(false)}
                 >
                   <Icon name="close" />
@@ -578,8 +606,8 @@ export function SoundsView({
                           ref={giftSearchRef}
                           type="search"
                           autocomplete="off"
-                          placeholder="Buscar regalo o monedas"
-                          aria-label="Buscar regalo en el catálogo"
+                          placeholder={t('sounds.searchGiftPlaceholder')}
+                          aria-label={t('sounds.searchGiftAria')}
                           value={giftSearch}
                           onInput={(e) => setGiftSearch(e.currentTarget.value)}
                         />
@@ -589,8 +617,8 @@ export function SoundsView({
                         type="button"
                         disabled={refreshingGifts}
                         onClick={() => void handleRefreshCatalog()}
-                        title="Actualizar catálogo de regalos"
-                        aria-label="Actualizar catálogo de regalos"
+                        title={t('sounds.refreshCatalogTitle')}
+                        aria-label={t('sounds.refreshCatalogTitle')}
                       >
                         <Icon name="refresh" className="icon-sm" />
                       </button>
@@ -599,12 +627,10 @@ export function SoundsView({
                     <div
                       class="catalog-mini-grid"
                       role="listbox"
-                      aria-label="Catálogo visual de regalos"
+                      aria-label={t('sounds.catalogAria')}
                     >
                       {filteredCatalog.length === 0 ? (
-                        <div class="catalog-empty">
-                          No se encontró ese regalo. Usa «Manual (*)» en Opciones avanzadas o actualiza el catálogo.
-                        </div>
+                        <div class="catalog-empty">{t('sounds.catalogEmpty')}</div>
                       ) : (
                         filteredCatalog.map((gift) => {
                           const isSelected =
@@ -631,14 +657,20 @@ export function SoundsView({
                               <span class="catalog-chip-copy">
                                 <strong>{gift.name}</strong>
                                 <small>
-                                  {formatNumber(gift.coins)}{' '}
-                                  {gift.coins === 1 ? 'moneda' : 'monedas'}
+                                  {formatNum(gift.coins)}{' '}
+                                  {t(gift.coins === 1 ? 'common.coin' : 'common.coins')}
                                 </small>
                               </span>
                               {existingRule && (
                                 <span
                                   class="catalog-chip-check"
-                                  title={`Sonido asignado: ${getSoundDisplayName(existingRule.soundId, customSounds)}`}
+                                  title={t('sounds.assignedSoundTitle', {
+                                    name: getSoundDisplayName(
+                                      existingRule.soundId,
+                                      customSounds,
+                                      locale
+                                    )
+                                  })}
                                 >
                                   <Icon name="check" />
                                 </span>
@@ -653,11 +685,11 @@ export function SoundsView({
 
                 {draft.eventType === 'gift' && draft.manualGiftMode && (
                   <label class="field" style={{ marginBottom: '12px' }}>
-                    <span class="field-label">Nombre o patrón con comodín (*)</span>
+                    <span class="field-label">{t('sounds.manualNameLabel')}</span>
                     <input
                       type="text"
                       maxLength={80}
-                      placeholder="Ej: Rosa, *corazón*, León"
+                      placeholder={t('sounds.manualNamePlaceholder')}
                       value={draft.giftName}
                       onInput={(e) => {
                         const text = e.currentTarget.value;
@@ -678,19 +710,19 @@ export function SoundsView({
 
                 <div class="editor-fields">
                   <label class="field span-2">
-                    <span class="field-label">Sonido</span>
+                    <span class="field-label">{t('sounds.soundLabel')}</span>
                     <div class="sound-select-wrap">
                       <select
                         value={draft.soundId}
                         onChange={(e) => void handleDraftSoundChange(e.currentTarget.value)}
                       >
-                        <SoundSelectOptions customSounds={customSounds} />
+                        <SoundSelectOptions customSounds={customSounds} locale={locale} />
                       </select>
                       <button
                         class="icon-btn bordered"
                         type="button"
-                        title="Probar sonido"
-                        aria-label="Probar sonido"
+                        title={t('sounds.testSoundTitle')}
+                        aria-label={t('sounds.testSoundTitle')}
                         onClick={() =>
                           void onPreviewSound(draft.soundId, draft.volumePercent / 100)
                         }
@@ -702,7 +734,7 @@ export function SoundsView({
 
                   <label class="field">
                     <span class="field-label">
-                      <span>Volumen</span>
+                      <span>{t('sounds.volumeLabel')}</span>
                       <strong>{draft.volumePercent}%</strong>
                     </span>
                     <input
@@ -729,7 +761,7 @@ export function SoundsView({
                 >
                   <span class="disclosure-left">
                     <Icon name="chevronRight" className="disclosure-chevron" />
-                    <span>Opciones avanzadas</span>
+                    <span>{t('common.advancedOptions')}</span>
                   </span>
                   <span class="disclosure-summary">{editorAdvancedSummary}</span>
                 </button>
@@ -737,7 +769,12 @@ export function SoundsView({
                 {editorAdvancedOpen && (
                   <div class="disclosure-body is-compact">
                     {draft.eventType === 'gift' && (
-                      <div class="segmented" role="group" aria-label="Modo de regalo" style={{ marginBottom: '10px' }}>
+                      <div
+                        class="segmented"
+                        role="group"
+                        aria-label={t('sounds.giftModeAria')}
+                        style={{ marginBottom: '10px' }}
+                      >
                         <button
                           type="button"
                           class={`seg-btn ${editorMode === 'catalog' ? 'is-active' : ''}`}
@@ -745,7 +782,7 @@ export function SoundsView({
                             setDraft((prev) => ({ ...prev, manualGiftMode: false }))
                           }
                         >
-                          Catálogo
+                          {t('sounds.modeCatalog')}
                         </button>
                         <button
                           type="button"
@@ -761,7 +798,7 @@ export function SoundsView({
                             }))
                           }
                         >
-                          Cualquiera
+                          {t('sounds.modeAny')}
                         </button>
                         <button
                           type="button"
@@ -775,14 +812,14 @@ export function SoundsView({
                             }))
                           }
                         >
-                          Manual (*)
+                          {t('sounds.modeManual')}
                         </button>
                       </div>
                     )}
 
                     <div class="editor-fields">
                       <label class="field">
-                        <span class="field-label">Evento</span>
+                        <span class="field-label">{t('sounds.eventLabel')}</span>
                         <select
                           value={draft.eventType}
                           onChange={(e) =>
@@ -792,18 +829,18 @@ export function SoundsView({
                             }))
                           }
                         >
-                          <option value="gift">Regalo</option>
-                          <option value="follow">Follow</option>
-                          <option value="share">Share</option>
-                          <option value="like">Like</option>
-                          <option value="subscribe">Suscripción</option>
-                          <option value="join">Entrada (Join)</option>
+                          <option value="gift">{t('event.gift')}</option>
+                          <option value="follow">{t('event.follow')}</option>
+                          <option value="share">{t('event.share')}</option>
+                          <option value="like">{t('event.like')}</option>
+                          <option value="subscribe">{t('event.subscribe')}</option>
+                          <option value="join">{t('event.joinOption')}</option>
                         </select>
                       </label>
 
                       {draft.eventType === 'gift' && (
                         <label class="field">
-                          <span class="field-label">Mínimo de monedas</span>
+                          <span class="field-label">{t('sounds.minCoinsLabel')}</span>
                           <input
                             type="number"
                             min={0}
@@ -820,7 +857,7 @@ export function SoundsView({
                       )}
 
                       <label class="field">
-                        <span class="field-label">Cooldown (seg)</span>
+                        <span class="field-label">{t('sounds.cooldownLabel')}</span>
                         <input
                           type="number"
                           min={0}
@@ -845,10 +882,10 @@ export function SoundsView({
                     type="button"
                     onClick={() => setEditorOpen(false)}
                   >
-                    Cancelar
+                    {t('common.cancel')}
                   </button>
                   <button class="btn btn-primary btn-sm" type="submit">
-                    Guardar regla
+                    {t('sounds.saveRule')}
                   </button>
                 </div>
               </form>
@@ -856,14 +893,16 @@ export function SoundsView({
           )}
 
           <div class="group-label">
-            <span>Regalos configurados</span>
+            <span>{t('sounds.configuredGifts')}</span>
             <span class="tabular">{specificGiftRules.length}</span>
           </div>
           <div class="surface-box">
             {specificGiftRules.length === 0 ? (
               <div class="empty-state">
                 <span>
-                  Elige un regalo destacado arriba o pulsa <strong>Nueva regla</strong> para asignarle un sonido.
+                  {t('sounds.emptyConfiguredPrefix')}
+                  <strong>{t('sounds.newRule')}</strong>
+                  {t('sounds.emptyConfiguredSuffix')}
                 </span>
               </div>
             ) : (
@@ -875,7 +914,7 @@ export function SoundsView({
                 const imgUrl = safeRendererImageUrl(
                   rule.giftImageUrl || catalogGift?.imageUrl || ''
                 );
-                const title = rule.giftName || catalogGift?.name || 'Regalo';
+                const title = rule.giftName || catalogGift?.name || t('common.giftCap');
                 const coins = catalogGift?.coins || rule.minCoins || 1;
                 const enabled = rule.enabled !== false;
                 const volPct = Math.round((rule.volume ?? 1) * 100);
@@ -907,34 +946,38 @@ export function SoundsView({
                     <span class="rule-copy">
                       <strong>{title}</strong>
                       <small>
-                        {formatNumber(coins)} {coins === 1 ? 'moneda' : 'monedas'} · {volPct}% vol
+                        {formatNum(coins)} {t(coins === 1 ? 'common.coin' : 'common.coins')} ·{' '}
+                        {t('sounds.volShort', { percent: volPct })}
                         {rule.cooldownSeconds > 0 ? ` · ${rule.cooldownSeconds}s` : ''}
                       </small>
                     </span>
                     <select
-                      aria-label={`Sonido para ${title}`}
+                      aria-label={t('sounds.soundSelectAria', { name: title })}
                       data-stop="true"
                       value={rule.soundId}
                       onChange={(e) =>
                         void handleSpecificRuleSoundChange(rule, e.currentTarget.value)
                       }
                     >
-                      <SoundSelectOptions customSounds={customSounds} />
+                      <SoundSelectOptions customSounds={customSounds} locale={locale} />
                     </select>
                     <div class="rule-actions" data-stop="true">
                       <button
                         class="icon-btn"
                         type="button"
-                        title={`Escuchar sonido de ${title}`}
-                        aria-label={`Escuchar sonido de ${title}`}
+                        title={t('sounds.listenRuleTitle', { name: title })}
+                        aria-label={t('sounds.listenRuleTitle', { name: title })}
                         onClick={() => void onPreviewSound(rule.soundId, rule.volume ?? 1)}
                       >
                         <Icon name="play" className="icon-sm" />
                       </button>
-                      <label class="switch" title={enabled ? 'Silenciar regla' : 'Activar regla'}>
+                      <label
+                        class="switch"
+                        title={enabled ? t('sounds.muteRuleTitle') : t('sounds.enableRuleTitle')}
+                      >
                         <input
                           type="checkbox"
-                          aria-label={`Activar regla de ${title}`}
+                          aria-label={t('sounds.enableRuleAria', { name: title })}
                           checked={enabled}
                           onChange={(e) =>
                             void handleToggleRuleEnabled(rule, e.currentTarget.checked, title)
@@ -945,8 +988,8 @@ export function SoundsView({
                       <button
                         class="icon-btn icon-btn-danger"
                         type="button"
-                        title={`Eliminar regla de ${title}`}
-                        aria-label={`Eliminar regla de ${title}`}
+                        title={t('sounds.deleteRuleTitle', { name: title })}
+                        aria-label={t('sounds.deleteRuleTitle', { name: title })}
                         onClick={() => void handleSpecificRuleDelete(rule)}
                       >
                         <Icon name="trash" className="icon-sm" />
@@ -960,10 +1003,10 @@ export function SoundsView({
           </div>
 
           <div class="group-label">
-            <span>Eventos generales</span>
+            <span>{t('sounds.generalEvents')}</span>
           </div>
           <div class="surface-box">
-            {QUICK_RULES.map((item) => {
+            {quickRules.map((item) => {
               const rule = findGeneralRule(rules, item.type);
               const soundId = rule?.soundId || item.soundId;
               const enabled = rule ? rule.enabled !== false : true;
@@ -995,29 +1038,32 @@ export function SoundsView({
                     <small>{item.description}</small>
                   </span>
                   <select
-                    aria-label={`Sonido para ${item.label}`}
+                    aria-label={t('sounds.soundSelectAria', { name: item.label })}
                     data-stop="true"
                     value={soundId}
                     onChange={(e) =>
                       void handleQuickRuleSoundChange(item, rule, e.currentTarget.value)
                     }
                   >
-                    <SoundSelectOptions customSounds={customSounds} />
+                    <SoundSelectOptions customSounds={customSounds} locale={locale} />
                   </select>
                   <div class="rule-actions" data-stop="true">
                     <button
                       class="icon-btn"
                       type="button"
-                      title={`Escuchar sonido de ${item.label}`}
-                      aria-label={`Escuchar sonido de ${item.label}`}
+                      title={t('sounds.listenRuleTitle', { name: item.label })}
+                      aria-label={t('sounds.listenRuleTitle', { name: item.label })}
                       onClick={() => void onPreviewSound(soundId, rule?.volume ?? 1)}
                     >
                       <Icon name="play" className="icon-sm" />
                     </button>
-                    <label class="switch" title={enabled ? 'Desactivar' : 'Activar'}>
+                    <label
+                      class="switch"
+                      title={enabled ? t('sounds.disable') : t('sounds.enable')}
+                    >
                       <input
                         type="checkbox"
-                        aria-label={`Activar sonido para ${item.label}`}
+                        aria-label={t('sounds.enableSoundAria', { name: item.label })}
                         checked={enabled}
                         onChange={(e) =>
                           void handleQuickRuleToggle(item, rule, e.currentTarget.checked)
@@ -1035,8 +1081,8 @@ export function SoundsView({
               const enabled = rule.enabled !== false;
               const label =
                 rule.eventType === 'gift'
-                  ? `Regalo ≥ ${formatNumber(rule.minCoins)} monedas`
-                  : EVENT_LABELS[rule.eventType] || rule.eventType;
+                  ? t('sounds.giftMinCoinsTitle', { count: formatNum(rule.minCoins) })
+                  : eventLabels[rule.eventType] || rule.eventType;
               return (
                 <div
                   key={rule.id}
@@ -1061,34 +1107,37 @@ export function SoundsView({
                   <span class="rule-copy">
                     <strong>{label}</strong>
                     <small>
-                      {Math.round((rule.volume ?? 1) * 100)}% vol
+                      {t('sounds.volShort', { percent: Math.round((rule.volume ?? 1) * 100) })}
                       {rule.cooldownSeconds > 0 ? ` · ${rule.cooldownSeconds}s` : ''}
                     </small>
                   </span>
                   <select
-                    aria-label={`Sonido para ${label}`}
+                    aria-label={t('sounds.soundSelectAria', { name: label })}
                     data-stop="true"
                     value={rule.soundId}
                     onChange={(e) =>
                       void handleSpecificRuleSoundChange(rule, e.currentTarget.value)
                     }
                   >
-                    <SoundSelectOptions customSounds={customSounds} />
+                    <SoundSelectOptions customSounds={customSounds} locale={locale} />
                   </select>
                   <div class="rule-actions" data-stop="true">
                     <button
                       class="icon-btn"
                       type="button"
-                      title={`Escuchar sonido de ${label}`}
-                      aria-label={`Escuchar sonido de ${label}`}
+                      title={t('sounds.listenRuleTitle', { name: label })}
+                      aria-label={t('sounds.listenRuleTitle', { name: label })}
                       onClick={() => void onPreviewSound(rule.soundId, rule.volume ?? 1)}
                     >
                       <Icon name="play" className="icon-sm" />
                     </button>
-                    <label class="switch" title={enabled ? 'Desactivar' : 'Activar'}>
+                    <label
+                      class="switch"
+                      title={enabled ? t('sounds.disable') : t('sounds.enable')}
+                    >
                       <input
                         type="checkbox"
-                        aria-label={`Activar regla de ${label}`}
+                        aria-label={t('sounds.enableRuleAria', { name: label })}
                         checked={enabled}
                         onChange={(e) =>
                           void handleToggleRuleEnabled(rule, e.currentTarget.checked, label)
@@ -1099,8 +1148,8 @@ export function SoundsView({
                     <button
                       class="icon-btn icon-btn-danger"
                       type="button"
-                      title={`Eliminar ${label}`}
-                      aria-label={`Eliminar ${label}`}
+                      title={t('sounds.deleteExtraTitle', { name: label })}
+                      aria-label={t('sounds.deleteExtraTitle', { name: label })}
                       onClick={() => void handleSpecificRuleDelete(rule)}
                     >
                       <Icon name="trash" className="icon-sm" />
@@ -1113,9 +1162,9 @@ export function SoundsView({
           </div>
         </section>
 
-        <aside class="surface-box activity-panel" aria-label="Actividad en vivo">
+        <aside class="surface-box activity-panel" aria-label={t('sounds.activity.title')}>
           <div class="activity-head">
-            <h2>Actividad en vivo</h2>
+            <h2>{t('sounds.activity.title')}</h2>
             <button
               class={`btn ${testBarOpen ? 'btn-secondary' : 'btn-ghost'} btn-sm`}
               type="button"
@@ -1124,7 +1173,7 @@ export function SoundsView({
               onClick={() => setTestBarOpen((prev) => !prev)}
             >
               <Icon name="play" className="icon-sm" />
-              Probar alerta
+              {t('sounds.activity.testAlert')}
             </button>
           </div>
 
@@ -1133,9 +1182,9 @@ export function SoundsView({
               id="activityTestToolbar"
               class="test-strip"
               role="group"
-              aria-label="Enviar evento de prueba"
+              aria-label={t('sounds.activity.sendGroupAria')}
             >
-              <span class="test-strip-label">Enviar:</span>
+              <span class="test-strip-label">{t('sounds.activity.sendPrefix')}</span>
               {(['gift', 'follow', 'share', 'like', 'chat'] as const).map((type) => (
                 <button
                   key={type}
@@ -1143,7 +1192,7 @@ export function SoundsView({
                   type="button"
                   onClick={() => void onTestEvent(type)}
                 >
-                  {EVENT_LABELS[type]}
+                  {eventLabels[type]}
                 </button>
               ))}
             </div>
@@ -1152,15 +1201,15 @@ export function SoundsView({
           <div class="activity-feed">
             {state.activity.length === 0 ? (
               <div class="empty-state">
-                <strong>Todavía no hay eventos</strong>
-                <span>Al conectar tu directo aparecerán aquí los regalos, follows y mensajes.</span>
+                <strong>{t('sounds.activity.emptyTitle')}</strong>
+                <span>{t('sounds.activity.emptyBody')}</span>
                 <button
                   class="btn btn-secondary btn-sm mt-1"
                   type="button"
                   onClick={() => void onTestEvent('gift')}
                 >
                   <Icon name="play" className="icon-sm" />
-                  Enviar evento de prueba
+                  {t('sounds.activity.sendTest')}
                 </button>
               </div>
             ) : (
@@ -1179,7 +1228,7 @@ export function SoundsView({
                       <div class="activity-line">
                         <strong>{item.displayName || item.username}</strong>{' '}
                         <ActivityDetail item={item} />
-                        {item.test && <em> (prueba)</em>}
+                        {item.test && <em>{t('sounds.activity.testSuffix')}</em>}
                       </div>
                       {item.played && item.soundName && (
                         <div class="activity-meta">
@@ -1191,7 +1240,7 @@ export function SoundsView({
                       )}
                     </div>
                     <span class="activity-coins tabular">
-                      {item.coins > 0 ? formatNumber(item.coins) : ''}
+                      {item.coins > 0 ? formatNum(item.coins) : ''}
                     </span>
                   </div>
                 );

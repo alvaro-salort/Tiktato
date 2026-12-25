@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { BroadcastPlatform } from '../lib/helpers';
+import { useI18n } from '../lib/i18n-context';
 import { Icon } from './Icons';
 
 export interface PlatformConnectorProps {
@@ -31,14 +32,15 @@ export function PlatformConnector({
   autoOpenStudio,
   onToggleAutoOpen
 }: PlatformConnectorProps) {
+  const { t } = useI18n();
   const [helpOpen, setHelpOpen] = useState(false);
   const isStudio = platform === 'studio';
 
   return (
     <div class="surface-box">
       <div class="connect-card-head">
-        <h2>Conexión</h2>
-        <div class="segmented" role="group" aria-label="Plataforma de emisión">
+        <h2>{t('connector.title')}</h2>
+        <div class="segmented" role="group" aria-label={t('connector.platformAria')}>
           <button
             type="button"
             class={`seg-btn ${isStudio ? 'is-active' : ''}`}
@@ -63,7 +65,7 @@ export function PlatformConnector({
           <>
             <div class="connect-action-row">
               <div class="connect-meta-left">
-                <strong>Ventana dedicada</strong>
+                <strong>{t('connector.dedicatedWindow')}</strong>
                 <span class="platform-tag">Chroma Key</span>
               </div>
               <button
@@ -72,7 +74,7 @@ export function PlatformConnector({
                 onClick={() => void onOpenStudio()}
               >
                 <Icon name="window" className="icon-sm" />
-                Abrir ventana Chroma
+                {t('connector.openChroma')}
               </button>
             </div>
 
@@ -80,7 +82,7 @@ export function PlatformConnector({
               <div class="jar-auto-open-row">
                 <label class="setting-row">
                   <span class="setting-copy">
-                    <strong>Abrir automáticamente al iniciar TikTato</strong>
+                    <strong>{t('connector.autoOpen')}</strong>
                   </span>
                   <span class="switch">
                     <input
@@ -99,14 +101,14 @@ export function PlatformConnector({
           <>
             <div class="connect-action-row">
               <div class="connect-meta-left">
-                <strong>Fuente de Navegador</strong>
+                <strong>{t('connector.browserSource')}</strong>
                 <span class="platform-tag">800 × 600</span>
               </div>
               <button
                 type="button"
                 class="icon-btn bordered"
-                aria-label="Abrir vista previa en navegador"
-                title="Vista previa en navegador"
+                aria-label={t('connector.previewInBrowserAria')}
+                title={t('connector.previewInBrowser')}
                 onClick={() => void onOpenBrowser()}
               >
                 <Icon name="external" className="icon-sm" />
@@ -128,7 +130,7 @@ export function PlatformConnector({
                 onClick={() => void onCopyUrl()}
               >
                 <Icon name="copy" className="icon-sm" />
-                Copiar enlace OBS
+                {t('connector.copyObsUrl')}
               </button>
             </div>
           </>
@@ -141,7 +143,7 @@ export function PlatformConnector({
           onClick={() => setHelpOpen((prev) => !prev)}
         >
           <Icon name="chevronRight" className="disclosure-chevron" />
-          <span>¿Cómo conectarlo?</span>
+          <span>{t('connector.howToConnect')}</span>
         </button>
 
         {helpOpen && (

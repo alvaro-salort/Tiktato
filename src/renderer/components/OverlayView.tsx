@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { AppState, OverlayPosition, PublicOverlayConfig } from '../../shared/types';
 import { clampNumber } from '../../shared/utils';
 import type { BroadcastPlatform } from '../lib/helpers';
+import { useI18n } from '../lib/i18n-context';
 import { Icon } from './Icons';
 import { PlatformConnector } from './PlatformConnector';
 
@@ -16,17 +17,6 @@ export interface OverlayViewProps {
   onTestGift: () => Promise<void>;
 }
 
-const STUDIO_STEPS = [
-  'Abre la ventana dedicada con fondo verde para recortar.',
-  'En TikTok LIVE Studio, añade Captura de ventana y activa Chroma Key.'
-] as const;
-
-const OBS_STEPS = [
-  'En OBS Studio, añade una fuente Navegador y pega el enlace copiado.',
-  'Configura el tamaño en 800 × 600.',
-  'Activa «Actualizar el navegador cuando la escena se active».'
-] as const;
-
 export function OverlayView({
   state,
   platform,
@@ -37,6 +27,7 @@ export function OverlayView({
   onOpenOverlayBrowser,
   onTestGift
 }: OverlayViewProps) {
+  const { locale, t } = useI18n();
   const overlay = state.overlay;
   const accent = overlay?.accent || '#e83e5f';
   const position: OverlayPosition = overlay?.position === 'top' ? 'top' : 'bottom';
@@ -57,12 +48,18 @@ export function OverlayView({
     }
   };
 
-  const durationSeconds = (durationMs / 1000).toFixed(1).replace('.', ',');
+  const durationSeconds =
+    locale === 'en'
+      ? (durationMs / 1000).toFixed(1)
+      : (durationMs / 1000).toFixed(1).replace('.', ',');
+
+  const studioSteps = [t('overlay.studioStep1'), t('overlay.studioStep2')];
+  const obsSteps = [t('overlay.obsStep1'), t('overlay.obsStep2'), t('overlay.obsStep3')];
 
   return (
     <div id="panel-overlay" class="tab-panel" role="tabpanel" aria-labelledby="tab-overlay">
       <div class="view-head">
-        <h1 class="view-title">Overlay de alertas</h1>
+        <h1 class="view-title">{t('overlay.heading')}</h1>
       </div>
 
       <div class="two-col-split">
@@ -72,28 +69,28 @@ export function OverlayView({
             onPlatformChange={onPlatformChange}
             url={state.overlayUrl || ''}
             urlInputId="overlayUrl"
-            urlAriaLabel="Enlace del overlay para OBS Studio"
+            urlAriaLabel={t('overlay.urlAria')}
             onOpenStudio={onOpenOverlayStudio}
             onCopyUrl={onCopyOverlayUrl}
             onOpenBrowser={onOpenOverlayBrowser}
-            studioSteps={STUDIO_STEPS}
-            obsSteps={OBS_STEPS}
+            studioSteps={studioSteps}
+            obsSteps={obsSteps}
           />
 
           <div class="surface-box">
             <div class="surface-pad">
               <div class="group-label first">
-                <span>Aspecto</span>
+                <span>{t('overlay.aspect')}</span>
               </div>
               <div class="aspect-grid">
                 <label class="field">
-                  <span class="field-label">Color de acento</span>
+                  <span class="field-label">{t('overlay.accentColor')}</span>
                   <div class="color-row">
                     <input
                       id="overlayAccent"
                       type="color"
                       value={accent}
-                      aria-label="Color de acento"
+                      aria-label={t('overlay.accentColor')}
                       onChange={(e) => void onUpdateOverlay({ accent: e.currentTarget.value })}
                     />
                     <span class="color-hex mono">{accent.toUpperCase()}</span>
@@ -101,15 +98,15 @@ export function OverlayView({
                 </label>
 
                 <div class="field">
-                  <span class="field-label">Posición</span>
-                  <div class="segmented full" role="group" aria-label="Posición del overlay">
+                  <span class="field-label">{t('overlay.position')}</span>
+                  <div class="segmented full" role="group" aria-label={t('overlay.positionAria')}>
                     <button
                       type="button"
                       class={`seg-btn ${position === 'bottom' ? 'is-active' : ''}`}
                       aria-pressed={position === 'bottom'}
                       onClick={() => void onUpdateOverlay({ position: 'bottom' })}
                     >
-                      Abajo
+                      {t('overlay.positionBottom')}
                     </button>
                     <button
                       type="button"
@@ -117,14 +114,14 @@ export function OverlayView({
                       aria-pressed={position === 'top'}
                       onClick={() => void onUpdateOverlay({ position: 'top' })}
                     >
-                      Arriba
+                      {t('overlay.positionTop')}
                     </button>
                   </div>
                 </div>
 
                 <label class="field">
                   <span class="field-label">
-                    <span>Duración</span>
+                    <span>{t('overlay.duration')}</span>
                     <span>{durationSeconds} s</span>
                   </span>
                   <div class="duration-wrap">
@@ -152,7 +149,7 @@ export function OverlayView({
 
             <label class="setting-row" style={{ borderTop: '1px solid var(--line-subtle)' }}>
               <span class="setting-copy">
-                <strong>Mostrar imagen del regalo</strong>
+                <strong>{t('overlay.showGiftImage')}</strong>
               </span>
               <span class="switch">
                 <input
@@ -169,11 +166,12 @@ export function OverlayView({
           </div>
         </div>
 
-        <section class="surface-box" aria-label="Vista previa del overlay">
+        <section class="surface-box" aria-label={t('overlay.previewAria')}>
           <div class="preview-card-head">
-            <h2>Vista previa</h2>
+            <h2>{t('overlay.previewTitle')}</h2>
             <span>
-              {position === 'top' ? 'Arriba' : 'Abajo'} · {durationSeconds} s
+              {position === 'top' ? t('overlay.positionTop') : t('overlay.positionBottom')} ·{' '}
+              {durationSeconds} s
             </span>
           </div>
 
@@ -187,11 +185,11 @@ export function OverlayView({
               </div>
               <div class="obs-alert-body">
                 <div class="obs-alert-top">
-                  <span class="obs-alert-tag">REGALO</span>
-                  <span class="obs-alert-coins tabular">100 monedas</span>
+                  <span class="obs-alert-tag">{t('overlay.previewTagGift')}</span>
+                  <span class="obs-alert-coins tabular">{t('overlay.previewCoins')}</span>
                 </div>
-                <strong class="obs-alert-user">Viewer de prueba</strong>
-                <span class="obs-alert-detail">envió Galaxia</span>
+                <strong class="obs-alert-user">{t('overlay.previewUser')}</strong>
+                <span class="obs-alert-detail">{t('overlay.previewDetail')}</span>
               </div>
               {showGiftImage && (
                 <div class="obs-alert-gift" aria-hidden="true">
@@ -208,7 +206,7 @@ export function OverlayView({
               onClick={() => void onTestGift()}
             >
               <Icon name="play" className="icon-sm" />
-              Enviar regalo de prueba
+              {t('overlay.sendTestGift')}
             </button>
           </div>
         </section>

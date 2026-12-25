@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { DiscordActionResult } from '../../shared/ipc';
 import type { DiscordStatus } from '../../shared/types';
-
-const EMPTY: DiscordStatus = {
-  connected: false,
-  enabled: true,
-  channelName: '',
-  message: '',
-  mentionEveryone: false,
-  defaultMessage: '¡{usuario} está en vivo en TikTok! {url}'
-};
+import { useI18n } from '../lib/i18n-context';
 
 export function DiscordCard() {
+  const { t } = useI18n();
   const api = window.tiktato;
-  const [status, setStatus] = useState<DiscordStatus>(EMPTY);
+  const [status, setStatus] = useState<DiscordStatus>(() => ({
+    connected: false,
+    enabled: true,
+    channelName: '',
+    message: '',
+    mentionEveryone: false,
+    defaultMessage: t('discord.defaultMessage')
+  }));
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -26,7 +26,10 @@ export function DiscordCard() {
       setStatus(s);
       setMessage(s.message);
     });
-    return api.onDiscordStatus((s) => setStatus(s));
+    return api.onDiscordStatus((s) => {
+      setStatus(s);
+      setMessage(s.message);
+    });
   }, []);
 
   const run = async (action: () => Promise<DiscordActionResult>, okNote = ''): Promise<boolean> => {
@@ -35,10 +38,10 @@ export function DiscordCard() {
     try {
       const result = await action();
       setStatus(result.status);
-      setNote(result.ok ? okNote : result.error || 'Algo salió mal.');
+      setNote(result.ok ? okNote : result.error || t('discord.toast.error'));
       return result.ok;
     } catch {
-      setNote('Algo salió mal. Inténtalo de nuevo.');
+      setNote(t('discord.toast.retryError'));
       return false;
     } finally {
       setBusy(false);
@@ -53,14 +56,14 @@ export function DiscordCard() {
 
   const channelLabel = status.channelName
     ? `#${status.channelName.replace(/^#/, '')}`
-    : 'tu canal de Discord';
+    : t('discord.channelFallback');
 
   return (
     <div class="modal-section">
       <div class="modal-section-row">
-        <span class="modal-section-title">Avisos en Discord</span>
+        <span class="modal-section-title">{t('discord.title')}</span>
         <span class={`status-tag ${status.connected ? 'is-ok' : ''}`}>
-          {status.connected ? 'Conectado' : 'Sin conectar'}
+          {status.connected ? t('discord.connected') : t('discord.disconnected')}
         </span>
       </div>
 
@@ -72,19 +75,19 @@ export function DiscordCard() {
               type="button"
               disabled={busy}
               onClick={() =>
-                void run(() => api.discordConnect(), 'Discord conectado.').then(() => {
+                void run(() => api.discordConnect(), t('discord.toast.connected')).then(() => {
                   void api.discordStatus().then((s) => setMessage(s.message));
                 })
               }
             >
-              {busy ? 'Esperando a Discord…' : 'Conectar Discord'}
+              {busy ? t('discord.waiting') : t('discord.connect')}
             </button>
             <button
               class="btn btn-ghost btn-sm"
               type="button"
               onClick={() => setManual((v) => !v)}
             >
-              Usar webhook manual
+              {t('discord.manualWebhook')}
             </button>
           </div>
           {manual && (
@@ -92,7 +95,7 @@ export function DiscordCard() {
               <input
                 type="url"
                 placeholder="https://discord.com/api/webhooks/…"
-                aria-label="URL del webhook de Discord"
+                aria-label={t('discord.webhookAria')}
                 value={webhook}
                 style={{ flex: '1 1 220px' }}
                 onInput={(e) => setWebhook(e.currentTarget.value)}
@@ -102,17 +105,18 @@ export function DiscordCard() {
                 type="button"
                 disabled={busy || !webhook.trim()}
                 onClick={() =>
-                  void run(() => api.discordSetWebhook(webhook.trim()), 'Webhook guardado.').then(
-                    (ok) => {
-                      if (ok) {
-                        setWebhook('');
-                        setManual(false);
-                      }
+                  void run(
+                    () => api.discordSetWebhook(webhook.trim()),
+                    t('discord.toast.webhookSaved')
+                  ).then((ok) => {
+                    if (ok) {
+                      setWebhook('');
+                      setManual(false);
                     }
-                  )
+                  })
                 }
               >
-                Guardar webhook
+                {t('discord.saveWebhook')}
               </button>
             </div>
           )}
@@ -122,7 +126,7 @@ export function DiscordCard() {
           <div class="modal-list">
             <label class="setting-row">
               <span class="setting-copy">
-                <strong>Avisar en {channelLabel}</strong>
+                <strong>{t('discord.notifyIn', { channel: channelLabel })}</strong>
               </span>
               <span class="switch">
                 <input
@@ -138,7 +142,7 @@ export function DiscordCard() {
 
             <label class="setting-row">
               <span class="setting-copy">
-                <strong>Mencionar @everyone</strong>
+                <strong>{t('discord.mentionEveryone')}</strong>
               </span>
               <span class="switch">
                 <input
@@ -157,7 +161,7 @@ export function DiscordCard() {
 
           <label class="field">
             <span class="field-label">
-              Mensaje ({'{usuario}'} y {'{url}'})
+              {t('discord.messageLabel', { userToken: '{usuario}', urlToken: '{url}' })}
             </span>
             <input
               type="text"
@@ -174,17 +178,19 @@ export function DiscordCard() {
               class="btn btn-secondary btn-sm"
               type="button"
               disabled={busy}
-              onClick={() => void run(() => api.discordTest(), 'Prueba enviada.')}
+              onClick={() => void run(() => api.discordTest(), t('discord.toast.testSent'))}
             >
-              Enviar prueba
+              {t('discord.sendTest')}
             </button>
             <button
               class="btn btn-danger-ghost btn-sm"
               type="button"
               disabled={busy}
-              onClick={() => void run(() => api.discordDisconnect(), 'Discord desconectado.')}
+              onClick={() =>
+                void run(() => api.discordDisconnect(), t('discord.toast.disconnected'))
+              }
             >
-              Desconectar Discord
+              {t('discord.disconnect')}
             </button>
           </div>
         </>

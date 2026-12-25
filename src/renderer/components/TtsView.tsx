@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { t, type AppLocale } from '../../shared/i18n';
 import type {
   AppState,
   FishCategory,
@@ -11,19 +12,20 @@ import type {
   TtsConfig
 } from '../../shared/types';
 import type { TtsQueueState } from '../../shared/tts-engine';
-import { clampNumber, formatNumber } from '../../shared/utils';
+import { clampNumber } from '../../shared/utils';
 import {
-  FISH_CATEGORY_LABELS,
-  FISH_CATEGORY_TABS,
   favoritesToFishVoices,
   fishAvatarClass,
   fishInitials,
+  getFishCategoryLabels,
+  getFishCategoryTabs,
   getResolvedTtsProvider,
   getResolvedVoiceId,
   isFishVoiceFavorited,
   parseFishReferenceInput,
   toggleFishFavorite
 } from '../lib/helpers';
+import { useI18n } from '../lib/i18n-context';
 import { Icon } from './Icons';
 
 export interface FishKeyStatusState {
@@ -67,55 +69,62 @@ function readSystemVoices(): SystemVoiceOption[] {
 
 export function getFishKeyBadgeMeta(
   hasKey: boolean,
-  fishKeyStatus: FishKeyStatusState
+  fishKeyStatus: FishKeyStatusState,
+  locale: AppLocale = 'es'
 ): { text: string; className: string; title: string } {
   if (fishKeyStatus.status === 'testing') {
-    return { text: 'Probando…', className: 'status-tag', title: '' };
+    return { text: t(locale, 'tts.key.testing'), className: 'status-tag', title: '' };
   }
   if (fishKeyStatus.status === 'valid') {
     return {
-      text: 'Conexión verificada',
+      text: t(locale, 'tts.key.valid'),
       className: 'status-tag is-ok',
       title:
         fishKeyStatus.credit !== null && fishKeyStatus.credit !== undefined
-          ? `Crédito disponible: ${fishKeyStatus.credit}`
+          ? t(locale, 'tts.key.credit', { credit: String(fishKeyStatus.credit) })
           : ''
     };
   }
   if (fishKeyStatus.status === 'invalid') {
     return {
-      text: 'Clave inválida',
+      text: t(locale, 'tts.key.invalid'),
       className: 'status-tag is-error',
       title: fishKeyStatus.message || ''
     };
   }
   if (hasKey) {
-    return { text: 'API Key guardada', className: 'status-tag is-ok', title: '' };
+    return { text: t(locale, 'tts.key.saved'), className: 'status-tag is-ok', title: '' };
   }
-  return { text: 'Sin API Key', className: 'status-tag', title: '' };
+  return { text: t(locale, 'tts.key.missing'), className: 'status-tag', title: '' };
 }
 
 export function getTtsQueueChipMeta(
   queueState: TtsQueueState,
-  tts: TtsConfig | undefined
+  tts: TtsConfig | undefined,
+  locale: AppLocale = 'es'
 ): { text: string; className: string } {
   if (queueState.isMuted) {
-    return { text: 'Silenciado', className: 'status-tag is-warn' };
+    return { text: t(locale, 'tts.status.muted'), className: 'status-tag is-warn' };
   }
   if (queueState.speaking) {
     return {
       text:
-        queueState.queueLength > 0 ? `Hablando (+${queueState.queueLength})` : 'Hablando',
+        queueState.queueLength > 0
+          ? t(locale, 'tts.status.speakingQueue', { count: queueState.queueLength })
+          : t(locale, 'tts.status.speaking'),
       className: 'status-tag is-live'
     };
   }
   if (queueState.queueLength > 0) {
-    return { text: `${queueState.queueLength} en cola`, className: 'status-tag' };
+    return {
+      text: t(locale, 'tts.status.queued', { count: queueState.queueLength }),
+      className: 'status-tag'
+    };
   }
   if (tts?.chatEnabled || tts?.giftsEnabled) {
-    return { text: 'Listo', className: 'status-tag' };
+    return { text: t(locale, 'tts.status.ready'), className: 'status-tag' };
   }
-  return { text: 'Inactivo', className: 'status-tag' };
+  return { text: t(locale, 'tts.status.inactive'), className: 'status-tag' };
 }
 
 function countEnabledRoles(tts: TtsConfig | undefined): number {
@@ -147,6 +156,10 @@ export function TtsView({
   onToggleMuteTts,
   onShowToast
 }: TtsViewProps) {
+  const { locale, formatNum } = useI18n();
+  const fishCategoryTabs = useMemo(() => getFishCategoryTabs(locale), [locale]);
+  const fishCategoryLabels = useMemo(() => getFishCategoryLabels(locale), [locale]);
+
   const tts = state.tts;
   const activeProvider = getResolvedTtsProvider(tts);
   const currentVoiceId = getResolvedVoiceId(tts);
@@ -170,13 +183,20 @@ export function TtsView({
   const [manualRefInput, setManualRefInput] = useState('');
   const [fishSearchInput, setFishSearchInput] = useState('');
   const [fishSearchQuery, setFishSearchQuery] = useState('');
-  const [fishLanguage, setFishLanguage] = useState('es');
+  const [fishLanguage, setFishLanguage] = useState<string>(locale);
+  const fishLangTouchedRef = useRef(false);
   const [fishCategory, setFishCategory] = useState<FishCategory>('all');
   const [fishVoices, setFishVoices] = useState<FishVoice[]>([]);
   const [fishLoading, setFishLoading] = useState(false);
   const [fishStatusMessage, setFishStatusMessage] = useState('');
   const [previewVoiceId, setPreviewVoiceId] = useState('');
   const [cacheCleanedFeedback, setCacheCleanedFeedback] = useState(false);
+
+  useEffect(() => {
+    if (!fishLangTouchedRef.current) {
+      setFishLanguage(locale);
+    }
+  }, [locale]);
 
   const previewAudioRef = useRef<HTMLAudioElement | null>(null);
   const previewVoiceIdRef = useRef('');
@@ -259,13 +279,13 @@ export function TtsView({
         setFishStatusMessage(res.error);
       } else if (res?.warning) {
         setFishStatusMessage(
-          list.length > 0 ? `${res.warning} (mostrando voces populares locales).` : res.warning
+          list.length > 0 ? `${res.warning}${t(locale, 'tts.fish.warningLocalSuffix')}` : res.warning
         );
       } else if (res?.needsApiKey) {
         setFishStatusMessage(
           list.length > 0
-            ? 'Mostrando voces de ejemplo. Guarda tu API Key arriba para explorar todo el catálogo.'
-            : 'No hay voces locales con esos filtros. Guarda tu API Key arriba para buscar en Fish Audio.'
+            ? t(locale, 'tts.fish.needsKeyWithList')
+            : t(locale, 'tts.fish.needsKeyEmpty')
         );
       } else {
         setFishStatusMessage('');
@@ -273,7 +293,7 @@ export function TtsView({
     } catch (err) {
       if (reqSeq !== voicesReqSeqRef.current) return;
       setFishStatusMessage(
-        err instanceof Error ? err.message : 'No se pudieron cargar las voces de Fish Audio.'
+        err instanceof Error ? err.message : t(locale, 'tts.fish.loadFailed')
       );
     } finally {
       if (reqSeq === voicesReqSeqRef.current) {
@@ -299,7 +319,7 @@ export function TtsView({
     const { favorites, added } = toggleFishFavorite(favoriteVoices, voice);
     await onUpdateTts(
       { fishFavoriteVoices: favorites },
-      added ? `«${voice.name}» añadida a Favoritas` : `«${voice.name}» quitada de Favoritas`
+      t(locale, added ? 'tts.toast.favAdded' : 'tts.toast.favRemoved', { name: voice.name })
     );
   };
 
@@ -332,22 +352,28 @@ export function TtsView({
         'error',
         () => {
           clear();
-          onShowToast('No se pudo reproducir la vista previa de esta voz', 'error');
+          onShowToast(t(locale, 'tts.toast.previewFailed'), 'error');
         },
         { once: true }
       );
       player.play().catch(() => {
         clear();
-        onShowToast('No se pudo reproducir el audio de vista previa', 'error');
+        onShowToast(t(locale, 'tts.toast.previewAudioFailed'), 'error');
       });
     };
 
     if (hasFishApiKey) {
       try {
         const sampleText =
-          voice.languages?.includes('en') && !voice.languages?.includes('es')
-            ? 'Hello! This is a preview of this Fish Audio voice.'
-            : 'Hola, así suena esta voz en TikTato.';
+          voice.languages?.includes('pt') && !voice.languages?.includes('es') && !voice.languages?.includes('en')
+            ? t(locale, 'tts.fish.sampleTextPt')
+            : voice.languages?.includes('en') && !voice.languages?.includes('es')
+              ? t(locale, 'tts.fish.sampleTextEn')
+              : locale === 'en' && !voice.languages?.includes('es')
+                ? t(locale, 'tts.fish.sampleTextEn')
+                : locale === 'pt' && voice.languages?.includes('pt')
+                  ? t(locale, 'tts.fish.sampleTextPt')
+                  : t(locale, 'tts.fish.sampleTextEs');
         const res = await onSynthesizeFish({
           text: sampleText,
           referenceId: voice.referenceId,
@@ -367,7 +393,7 @@ export function TtsView({
           return;
         }
         stopPreview();
-        onShowToast(res?.error || 'No se pudo generar la vista previa', 'error');
+        onShowToast(res?.error || t(locale, 'tts.toast.previewGenFailed'), 'error');
         return;
       } catch (err) {
         if (previewVoiceIdRef.current !== voice.referenceId) return;
@@ -376,7 +402,7 @@ export function TtsView({
           return;
         }
         stopPreview();
-        onShowToast(err instanceof Error ? err.message : 'Error al previsualizar voz', 'error');
+        onShowToast(err instanceof Error ? err.message : t(locale, 'tts.toast.previewError'), 'error');
         return;
       }
     }
@@ -385,7 +411,7 @@ export function TtsView({
       playUrl(voice.sampleAudioUrl);
     } else {
       stopPreview();
-      onShowToast('Configura tu API Key de Fish Audio para escuchar esta voz.', 'error');
+      onShowToast(t(locale, 'tts.toast.previewNeedsKey'), 'error');
     }
   };
 
@@ -430,7 +456,7 @@ export function TtsView({
   const handleApplyManualRef = () => {
     const refId = parseFishReferenceInput(manualRefInput);
     if (!refId) {
-      onShowToast('Introduce un reference_id o enlace válido de Fish Audio.', 'error');
+      onShowToast(t(locale, 'tts.toast.invalidRef'), 'error');
       return;
     }
     const fromCatalog = fishVoices.find((v) => v.referenceId === refId);
@@ -439,9 +465,9 @@ export function TtsView({
       {
         voiceProvider: 'fish',
         voiceId: `fish:${refId}`,
-        fishVoiceName: fromCatalog?.name || fromFavs?.name || 'Voz personalizada'
+        fishVoiceName: fromCatalog?.name || fromFavs?.name || t(locale, 'tts.fish.customVoice')
       },
-      'Voz de Fish Audio aplicada'
+      t(locale, 'tts.toast.voiceApplied')
     );
     setManualRefInput('');
   };
@@ -473,7 +499,7 @@ export function TtsView({
   const handleSaveKeyClick = async () => {
     const raw = fishKeyInput.trim();
     if (!raw) {
-      onShowToast('Pega tu API Key de Fish Audio antes de guardar.', 'error');
+      onShowToast(t(locale, 'tts.toast.pasteKeySave'), 'error');
       return;
     }
     const ok = await onSaveFishKey(raw);
@@ -486,7 +512,7 @@ export function TtsView({
   const handleTestKeyClick = async () => {
     const typed = fishKeyInput.trim();
     if (!typed && !hasFishApiKey) {
-      onShowToast('Pega tu API Key de Fish Audio para probar la conexión.', 'error');
+      onShowToast(t(locale, 'tts.toast.pasteKeyTest'), 'error');
       return;
     }
     const ok = await onTestFishKey(typed || undefined);
@@ -504,8 +530,8 @@ export function TtsView({
     }
   };
 
-  const queueChip = getTtsQueueChipMeta(queueState, tts);
-  const keyBadge = getFishKeyBadgeMeta(hasFishApiKey, fishKeyStatus);
+  const queueChip = getTtsQueueChipMeta(queueState, tts, locale);
+  const keyBadge = getFishKeyBadgeMeta(hasFishApiKey, fishKeyStatus, locale);
   const duckingEnabled = tts?.ducking !== false;
 
   const matchedActiveVoice =
@@ -514,7 +540,7 @@ export function TtsView({
   const selectedFishName =
     tts?.fishVoiceName ||
     matchedActiveVoice?.name ||
-    (activeFishRef ? 'Voz personalizada de Fish Audio' : 'Selecciona una voz de Fish Audio');
+    (activeFishRef ? t(locale, 'tts.fish.customVoiceLong') : t(locale, 'tts.fish.selectVoicePrompt'));
   const activeVoiceIsFav = isFishVoiceFavorited(favoriteVoices, activeFishRef);
 
   const localSelectValue = systemVoices.some((v) => v.value === currentVoiceId)
@@ -523,24 +549,28 @@ export function TtsView({
 
   const advancedSummary = useMemo(() => {
     const parts: string[] = [];
-    if (duckingEnabled) parts.push(`Ducking ${duckingPct}%`);
-    if (tts?.antiSpam) parts.push('Anti-spam');
+    if (duckingEnabled) parts.push(t(locale, 'tts.summaryDucking', { percent: duckingPct }));
+    if (tts?.antiSpam) parts.push(t(locale, 'tts.summaryAntiSpam'));
     const rolesCount = countEnabledRoles(tts);
-    if (rolesCount > 0) parts.push(`${rolesCount} ${rolesCount === 1 ? 'rol' : 'roles'}`);
-    if (tts?.readUsername === false) parts.push('Sin usuario');
-    return parts.length > 0 ? parts.join(' · ') : 'Valores por defecto';
-  }, [duckingEnabled, duckingPct, tts]);
+    if (rolesCount > 0) {
+      parts.push(
+        `${rolesCount} ${t(locale, rolesCount === 1 ? 'common.role' : 'common.roles')}`
+      );
+    }
+    if (tts?.readUsername === false) parts.push(t(locale, 'tts.summaryNoUsername'));
+    return parts.length > 0 ? parts.join(' · ') : t(locale, 'common.defaults');
+  }, [duckingEnabled, duckingPct, tts, locale]);
 
   return (
     <div id="panel-tts" class="tab-panel" role="tabpanel" aria-labelledby="tab-tts">
       <div class="view-head">
         <div class="view-head-left">
-          <h1 class="view-title">Voz del chat (TTS)</h1>
+          <h1 class="view-title">{t(locale, 'tts.title')}</h1>
           <span class={queueChip.className}>{queueChip.text}</span>
         </div>
         <div class="view-actions">
           <button class="btn btn-ghost btn-sm" type="button" onClick={onSkipTts}>
-            Saltar
+            {t(locale, 'tts.skip')}
           </button>
           <button
             class="btn btn-ghost btn-sm"
@@ -550,7 +580,7 @@ export function TtsView({
               onToggleMuteTts();
             }}
           >
-            {queueState.isMuted ? 'Reanudar voz' : 'Silenciar'}
+            {queueState.isMuted ? t(locale, 'tts.resume') : t(locale, 'tts.mute')}
           </button>
           <button
             class="btn btn-primary btn-sm"
@@ -561,16 +591,16 @@ export function TtsView({
             }}
           >
             <Icon name="play" className="icon-sm" />
-            Probar voz
+            {t(locale, 'tts.testVoice')}
           </button>
         </div>
       </div>
 
-      <section class="surface-box" aria-label="Configuración principal de voz">
+      <section class="surface-box" aria-label={t(locale, 'tts.mainConfigAria')}>
         <div class="tts-compact-top">
           <label class="setting-row">
             <span class="setting-copy">
-              <strong>Leer mensajes del chat</strong>
+              <strong>{t(locale, 'tts.readChat')}</strong>
             </span>
             <span class="switch">
               <input
@@ -585,7 +615,7 @@ export function TtsView({
 
           <label class="setting-row">
             <span class="setting-copy">
-              <strong>Anunciar regalos recibidos</strong>
+              <strong>{t(locale, 'tts.announceGifts')}</strong>
             </span>
             <span class="switch">
               <input
@@ -601,15 +631,15 @@ export function TtsView({
 
         <div class="tts-compact-mid">
           <div class="field">
-            <span class="field-label">Motor de voz</span>
-            <div class="segmented full" role="group" aria-label="Proveedor de voz TTS">
+            <span class="field-label">{t(locale, 'tts.engineLabel')}</span>
+            <div class="segmented full" role="group" aria-label={t(locale, 'tts.providerAria')}>
               <button
                 class={`seg-btn ${activeProvider === 'local' ? 'is-active' : ''}`}
                 type="button"
                 aria-pressed={activeProvider === 'local'}
                 onClick={() => handleSelectProvider('local')}
               >
-                Voz local (Windows)
+                {t(locale, 'tts.providerLocal')}
               </button>
               <button
                 class={`seg-btn ${activeProvider === 'fish' ? 'is-active' : ''}`}
@@ -617,14 +647,14 @@ export function TtsView({
                 aria-pressed={activeProvider === 'fish'}
                 onClick={() => handleSelectProvider('fish')}
               >
-                Fish Audio
+                {t(locale, 'tts.providerFish')}
               </button>
             </div>
           </div>
 
           <label class="field">
             <span class="field-label">
-              <span>Volumen de voz</span>
+              <span>{t(locale, 'tts.volumeLabel')}</span>
               <strong>{volumePct}%</strong>
             </span>
             <input
@@ -645,13 +675,13 @@ export function TtsView({
         {activeProvider === 'local' && (
           <div class="tts-local-row">
             <label class="field">
-              <span class="field-label">Voz del sistema</span>
+              <span class="field-label">{t(locale, 'tts.systemVoiceLabel')}</span>
               <select
                 id="ttsLocalVoiceSelect"
                 value={localSelectValue}
                 onChange={(e) => handleLocalVoiceChange(e.currentTarget.value)}
               >
-                <option value="local">Predeterminada del sistema</option>
+                <option value="local">{t(locale, 'tts.systemDefault')}</option>
                 {systemVoices.map((voice) => (
                   <option key={voice.value} value={voice.value}>
                     {voice.label}
@@ -670,7 +700,7 @@ export function TtsView({
         >
           <span class="disclosure-left">
             <Icon name="chevronRight" className="disclosure-chevron" />
-            <span>Opciones avanzadas</span>
+            <span>{t(locale, 'common.advancedOptions')}</span>
           </span>
           <span class="disclosure-summary">{advancedSummary}</span>
         </button>
@@ -681,7 +711,7 @@ export function TtsView({
               <div class="tts-adv-col">
                 <label class="setting-row">
                   <span class="setting-copy">
-                    <strong>Leer nombre del usuario</strong>
+                    <strong>{t(locale, 'tts.readUsername')}</strong>
                   </span>
                   <span class="switch">
                     <input
@@ -698,8 +728,8 @@ export function TtsView({
 
                 <div class="slider-row">
                   <span class="field-label">
-                    <span>Mínimo de monedas para regalos</span>
-                    <strong>{formatNumber(minCoinsDraft)}</strong>
+                    <span>{t(locale, 'tts.minCoinsGifts')}</span>
+                    <strong>{formatNum(minCoinsDraft)}</strong>
                   </span>
                   <input
                     id="ttsMinCoins"
@@ -717,8 +747,8 @@ export function TtsView({
 
                 <label class="setting-row" style={{ borderTop: '1px solid var(--line-subtle)' }}>
                   <span class="setting-copy">
-                    <strong>Filtro anti-spam</strong>
-                    <small>Omite comandos y acorta risas repetitivas.</small>
+                    <strong>{t(locale, 'tts.antiSpam')}</strong>
+                    <small>{t(locale, 'tts.antiSpamHint')}</small>
                   </span>
                   <span class="switch">
                     <input
@@ -733,7 +763,7 @@ export function TtsView({
 
                 <label class="setting-row" style={{ borderTop: '1px solid var(--line-subtle)' }}>
                   <span class="setting-copy">
-                    <strong>Repetir voz en cada combo</strong>
+                    <strong>{t(locale, 'tts.repeatStreak')}</strong>
                   </span>
                   <span class="switch">
                     <input
@@ -752,8 +782,8 @@ export function TtsView({
               <div class="tts-adv-col">
                 <label class="setting-row">
                   <span class="setting-copy">
-                    <strong>Atenuar alertas al hablar (Ducking)</strong>
-                    <small>Baja el audio de alertas mientras suena la voz.</small>
+                    <strong>{t(locale, 'tts.ducking')}</strong>
+                    <small>{t(locale, 'tts.duckingHint')}</small>
                   </span>
                   <span class="switch">
                     <input
@@ -768,7 +798,7 @@ export function TtsView({
 
                 <div class={`slider-row ${duckingEnabled ? '' : 'is-dimmed'}`}>
                   <span class="field-label">
-                    <span>Nivel al atenuar</span>
+                    <span>{t(locale, 'tts.duckingLevel')}</span>
                     <strong>{duckingPct}%</strong>
                   </span>
                   <input
@@ -788,7 +818,7 @@ export function TtsView({
 
                 <label class="setting-row" style={{ borderTop: '1px solid var(--line-subtle)' }}>
                   <span class="setting-copy">
-                    <strong>Filtrar chat por rol</strong>
+                    <strong>{t(locale, 'tts.filterByRole')}</strong>
                   </span>
                   <span class="switch">
                     <input
@@ -814,7 +844,7 @@ export function TtsView({
                           void onUpdateTts({ allowModerators: e.currentTarget.checked })
                         }
                       />
-                      <span>Moderadores</span>
+                      <span>{t(locale, 'tts.role.moderators')}</span>
                     </label>
                     <label class={`role-pill ${tts.allowSubscribers !== false ? 'is-active' : ''}`}>
                       <input
@@ -825,7 +855,7 @@ export function TtsView({
                           void onUpdateTts({ allowSubscribers: e.currentTarget.checked })
                         }
                       />
-                      <span>Suscriptores</span>
+                      <span>{t(locale, 'tts.role.subscribers')}</span>
                     </label>
                     <label class={`role-pill ${tts.allowHighlighted !== false ? 'is-active' : ''}`}>
                       <input
@@ -836,7 +866,7 @@ export function TtsView({
                           void onUpdateTts({ allowHighlighted: e.currentTarget.checked })
                         }
                       />
-                      <span>Destacados</span>
+                      <span>{t(locale, 'tts.role.highlighted')}</span>
                     </label>
                     <label class={`role-pill ${tts.allowFriends ? 'is-active' : ''}`}>
                       <input
@@ -847,7 +877,7 @@ export function TtsView({
                           void onUpdateTts({ allowFriends: e.currentTarget.checked })
                         }
                       />
-                      <span>Amigos</span>
+                      <span>{t(locale, 'tts.role.friends')}</span>
                     </label>
                     <label class={`role-pill ${tts.allowFollowers ? 'is-active' : ''}`}>
                       <input
@@ -858,7 +888,7 @@ export function TtsView({
                           void onUpdateTts({ allowFollowers: e.currentTarget.checked })
                         }
                       />
-                      <span>Seguidores</span>
+                      <span>{t(locale, 'tts.role.followers')}</span>
                     </label>
                     <label class={`role-pill ${tts.allowGifter ? 'is-active' : ''}`}>
                       <input
@@ -869,10 +899,10 @@ export function TtsView({
                           void onUpdateTts({ allowGifter: e.currentTarget.checked })
                         }
                       />
-                      <span>Donadores</span>
+                      <span>{t(locale, 'tts.role.gifters')}</span>
                     </label>
                     <label class="role-level-inline" for="ttsMinGifterLevel">
-                      <span>Nivel ≥</span>
+                      <span>{t(locale, 'tts.role.minLevel')}</span>
                       <input
                         id="ttsMinGifterLevel"
                         type="number"
@@ -896,10 +926,10 @@ export function TtsView({
                           void onUpdateTts({ allowMember: e.currentTarget.checked })
                         }
                       />
-                      <span>Club de fans</span>
+                      <span>{t(locale, 'tts.role.members')}</span>
                     </label>
                     <label class="role-level-inline" for="ttsMinMemberLevel">
-                      <span>Nivel ≥</span>
+                      <span>{t(locale, 'tts.role.minLevel')}</span>
                       <input
                         id="ttsMinMemberLevel"
                         type="number"
@@ -923,7 +953,7 @@ export function TtsView({
       </section>
 
       {activeProvider === 'fish' && (
-        <section class="surface-box fish-section" aria-label="Explorador de voces Fish Audio">
+        <section class="surface-box fish-section" aria-label={t(locale, 'tts.fish.explorerAria')}>
           <div class="fish-head">
             <div class="fish-head-left">
               <h3>Fish Audio</h3>
@@ -939,7 +969,7 @@ export function TtsView({
                 onClick={() => setFishAdvancedOpen((prev) => !prev)}
               >
                 <Icon name="sliders" className="icon-sm" />
-                Avanzado
+                {t(locale, 'tts.fish.advanced')}
               </button>
               {hasFishApiKey && (
                 <button
@@ -947,7 +977,7 @@ export function TtsView({
                   type="button"
                   onClick={onOpenSettingsForFish}
                 >
-                  Gestionar en Ajustes
+                  {t(locale, 'tts.fish.manageInSettings')}
                 </button>
               )}
             </div>
@@ -957,15 +987,15 @@ export function TtsView({
             <div class="fish-key-setup">
               <p class="field-hint">
                 {encryptionAvailable
-                  ? 'Se guarda cifrada en este equipo.'
-                  : 'El cifrado del sistema no está disponible; se guardará localmente.'}{' '}
+                  ? t(locale, 'tts.fish.encryptedHint')
+                  : t(locale, 'tts.fish.unencryptedHint')}{' '}
                 <a
                   class="fish-ext-link"
                   href="https://fish.audio/app/developers/get-started/"
                   target="_blank"
                   rel="noopener noreferrer"
                 >
-                  Obtener API Key <Icon name="external" className="icon-sm" />
+                  {t(locale, 'tts.fish.getApiKey')} <Icon name="external" className="icon-sm" />
                 </a>
               </p>
               <div class="fish-key-controls">
@@ -974,8 +1004,8 @@ export function TtsView({
                     id="ttsFishApiKey"
                     type={(showFishKey ? 'text' : 'password') as 'text'}
                     autocomplete="off"
-                    placeholder="Pega tu API Key de Fish Audio…"
-                    aria-label="API Key de Fish Audio"
+                    placeholder={t(locale, 'tts.fish.apiKeyPlaceholder')}
+                    aria-label={t(locale, 'tts.fish.apiKeyAria')}
                     value={fishKeyInput}
                     onInput={(e) => setFishKeyInput(e.currentTarget.value)}
                     onKeyDown={(e) => {
@@ -988,8 +1018,8 @@ export function TtsView({
                   <button
                     class="icon-btn"
                     type="button"
-                    title={showFishKey ? 'Ocultar API Key' : 'Mostrar API Key'}
-                    aria-label={showFishKey ? 'Ocultar API Key' : 'Mostrar API Key'}
+                    title={showFishKey ? t(locale, 'tts.fish.hideKey') : t(locale, 'tts.fish.showKey')}
+                    aria-label={showFishKey ? t(locale, 'tts.fish.hideKey') : t(locale, 'tts.fish.showKey')}
                     onClick={() => setShowFishKey((prev) => !prev)}
                   >
                     <Icon name="eye" className="icon-sm" />
@@ -1000,14 +1030,14 @@ export function TtsView({
                   type="button"
                   onClick={() => void handleSaveKeyClick()}
                 >
-                  Guardar clave
+                  {t(locale, 'tts.fish.saveKey')}
                 </button>
                 <button
                   class="btn btn-secondary btn-sm"
                   type="button"
                   onClick={() => void handleTestKeyClick()}
                 >
-                  Probar conexión
+                  {t(locale, 'tts.fish.testConnection')}
                 </button>
               </div>
             </div>
@@ -1018,7 +1048,8 @@ export function TtsView({
               <div class="fish-adv-row">
                 <div class="fish-adv-meta">
                   <span>
-                    ID activo: <code class="mono">{activeFishRef || 'ninguno'}</code>
+                    {t(locale, 'tts.fish.activeId')}{' '}
+                    <code class="mono">{activeFishRef || t(locale, 'tts.fish.none')}</code>
                   </span>
                   <a
                     class="fish-ext-link"
@@ -1026,7 +1057,7 @@ export function TtsView({
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Obtener API Key <Icon name="external" className="icon-sm" />
+                    {t(locale, 'tts.fish.getApiKey')} <Icon name="external" className="icon-sm" />
                   </a>
                 </div>
                 <button
@@ -1035,7 +1066,7 @@ export function TtsView({
                   disabled={cacheCleanedFeedback}
                   onClick={() => void handleClearCacheClick()}
                 >
-                  {cacheCleanedFeedback ? 'Caché limpia' : 'Limpiar caché'}
+                  {cacheCleanedFeedback ? t(locale, 'tts.fish.cacheCleared') : t(locale, 'tts.fish.clearCache')}
                 </button>
               </div>
 
@@ -1045,8 +1076,8 @@ export function TtsView({
                   type="text"
                   autocomplete="off"
                   maxLength={140}
-                  placeholder="reference_id o enlace fish.audio/m/…"
-                  aria-label="Pegar reference_id o URL de voz de Fish Audio"
+                  placeholder={t(locale, 'tts.fish.manualRefPlaceholder')}
+                  aria-label={t(locale, 'tts.fish.manualRefAria')}
                   value={manualRefInput}
                   onInput={(e) => setManualRefInput(e.currentTarget.value)}
                   onKeyDown={(e) => {
@@ -1061,7 +1092,7 @@ export function TtsView({
                   type="button"
                   onClick={handleApplyManualRef}
                 >
-                  Aplicar ID
+                  {t(locale, 'tts.fish.applyId')}
                 </button>
               </div>
             </div>
@@ -1078,7 +1109,7 @@ export function TtsView({
                 </span>
                 <div class="fish-active-copy">
                   <strong>{selectedFishName}</strong>
-                  <small>Voz activa</small>
+                  <small>{t(locale, 'tts.fish.activeVoiceLabel')}</small>
                 </div>
               </div>
               {activeFishRef && (
@@ -1086,16 +1117,16 @@ export function TtsView({
                   class={`icon-btn bordered ${activeVoiceIsFav ? 'is-fav' : ''}`}
                   type="button"
                   aria-pressed={activeVoiceIsFav}
-                  title={
-                    activeVoiceIsFav
-                      ? `Quitar «${selectedFishName}» de Favoritas`
-                      : `Guardar «${selectedFishName}» en Favoritas`
-                  }
-                  aria-label={
-                    activeVoiceIsFav
-                      ? `Quitar ${selectedFishName} de favoritas`
-                      : `Guardar ${selectedFishName} en favoritas`
-                  }
+                  title={t(
+                    locale,
+                    activeVoiceIsFav ? 'tts.fish.favRemoveTitle' : 'tts.fish.favAddTitle',
+                    { name: selectedFishName }
+                  )}
+                  aria-label={t(
+                    locale,
+                    activeVoiceIsFav ? 'tts.fish.favRemoveAria' : 'tts.fish.favAddAria',
+                    { name: selectedFishName }
+                  )}
                   onClick={() =>
                     void handleToggleFavorite({
                       referenceId: activeFishRef,
@@ -1131,8 +1162,8 @@ export function TtsView({
                   id="ttsFishSearch"
                   type="search"
                   autocomplete="off"
-                  placeholder="Buscar voces, personajes o celebridades"
-                  aria-label="Buscar voces en Fish Audio"
+                  placeholder={t(locale, 'tts.fish.searchPlaceholder')}
+                  aria-label={t(locale, 'tts.fish.searchAria')}
                   value={fishSearchInput}
                   onInput={(e) => handleSearchInput(e.currentTarget.value)}
                   onKeyDown={(e) => {
@@ -1146,21 +1177,26 @@ export function TtsView({
               <select
                 id="ttsFishLangFilter"
                 class="fish-lang"
-                aria-label="Filtrar idioma de voces Fish Audio"
+                aria-label={t(locale, 'tts.fish.langFilterAria')}
                 value={fishLanguage}
-                onChange={(e) => setFishLanguage(e.currentTarget.value)}
+                onChange={(e) => {
+                  fishLangTouchedRef.current = true;
+                  setFishLanguage(e.currentTarget.value);
+                }}
               >
-                <option value="es">Español (es)</option>
-                <option value="">Todos los idiomas</option>
+                <option value="es">{t(locale, 'tts.fish.langEs')}</option>
+                <option value="en">{t(locale, 'tts.fish.langEn')}</option>
+                <option value="pt">{t(locale, 'tts.fish.langPt')}</option>
+                <option value="">{t(locale, 'tts.fish.langAll')}</option>
               </select>
             </div>
 
             <div
               class="fish-cats"
               role="group"
-              aria-label="Categorías de voces Fish Audio"
+              aria-label={t(locale, 'tts.fish.categoriesAria')}
             >
-              {FISH_CATEGORY_TABS.map((cat) => {
+              {fishCategoryTabs.map((cat) => {
                 const isActive = fishCategory === cat.id;
                 const countSuffix =
                   cat.id === 'favorites' ? ` (${favoriteVoices.length})` : '';
@@ -1183,7 +1219,7 @@ export function TtsView({
             </div>
 
             {fishCategory !== 'favorites' && fishLoading && displayedFishVoices.length === 0 && (
-              <div class="fish-voices-status">Buscando voces en Fish Audio…</div>
+              <div class="fish-voices-status">{t(locale, 'tts.fish.searching')}</div>
             )}
 
             {fishCategory !== 'favorites' && fishStatusMessage && (
@@ -1194,24 +1230,26 @@ export function TtsView({
               <div class="fish-voices-status">
                 {fishCategory === 'favorites'
                   ? favoriteVoices.length === 0
-                    ? 'Todavía no tienes voces favoritas. Pulsa la estrella en cualquier voz para guardarla aquí.'
-                    : 'Ninguna de tus voces favoritas coincide con el filtro actual.'
+                    ? t(locale, 'tts.fish.favEmpty')
+                    : t(locale, 'tts.fish.favNoMatch')
                   : fishCategory === 'self' && !hasFishApiKey
-                    ? 'Guarda tu API Key de Fish Audio para listar tus propias voces.'
-                    : 'No se encontraron voces con esos filtros. Puedes pegar un reference_id en Avanzado.'}
+                    ? t(locale, 'tts.fish.selfNeedsKey')
+                    : t(locale, 'tts.fish.noResults')}
               </div>
             ) : (
               <div
                 class="voices-grid"
                 role="listbox"
-                aria-label="Catálogo de voces de Fish Audio"
+                aria-label={t(locale, 'tts.fish.catalogAria')}
               >
                 {displayedFishVoices.map((voice) => {
                   const isSelected = activeFishRef === voice.referenceId;
                   const isPreviewing = previewVoiceId === voice.referenceId;
                   const isFav = isFishVoiceFavorited(favoriteVoices, voice.referenceId);
                   const catLabel =
-                    FISH_CATEGORY_LABELS[voice.category] || voice.category || 'Voz';
+                    fishCategoryLabels[voice.category] ||
+                    voice.category ||
+                    t(locale, 'tts.fish.cat.fallback');
                   const langs =
                     Array.isArray(voice.languages) && voice.languages.length > 0
                       ? voice.languages
@@ -1219,7 +1257,9 @@ export function TtsView({
                           .map((l) => l.toUpperCase())
                           .join(' · ')
                       : '';
-                  const showLang = Boolean(langs && !(fishLanguage === 'es' && langs === 'ES'));
+                  const showLang = Boolean(
+                    langs && !(fishLanguage && langs === fishLanguage.toUpperCase())
+                  );
                   return (
                     <article
                       key={voice.referenceId}
@@ -1236,7 +1276,7 @@ export function TtsView({
                           <strong title={voice.name}>{voice.name}</strong>
                           <div class="voice-tags">
                             {voice.recommended && (
-                              <span class="voice-tag is-rec">Recomendada</span>
+                              <span class="voice-tag is-rec">{t(locale, 'tts.fish.recommended')}</span>
                             )}
                             <span class="voice-tag">{catLabel}</span>
                             {showLang && <span class="voice-tag">{langs}</span>}
@@ -1246,16 +1286,16 @@ export function TtsView({
                           class={`icon-btn bordered ${isFav ? 'is-fav' : ''}`}
                           type="button"
                           aria-pressed={isFav}
-                          title={
-                            isFav
-                              ? `Quitar «${voice.name}» de Favoritas`
-                              : `Guardar «${voice.name}» en Favoritas`
-                          }
-                          aria-label={
-                            isFav
-                              ? `Quitar ${voice.name} de favoritas`
-                              : `Añadir ${voice.name} a favoritas`
-                          }
+                          title={t(
+                            locale,
+                            isFav ? 'tts.fish.favRemoveTitle' : 'tts.fish.favAddTitle',
+                            { name: voice.name }
+                          )}
+                          aria-label={t(
+                            locale,
+                            isFav ? 'tts.fish.favRemoveAria' : 'tts.fish.favAddAria',
+                            { name: voice.name }
+                          )}
                           onClick={() =>
                             void handleToggleFavorite({
                               referenceId: voice.referenceId,
@@ -1280,7 +1320,7 @@ export function TtsView({
                           onClick={() => void handlePreviewFishVoice(voice)}
                         >
                           <Icon name={isPreviewing ? 'stop' : 'play'} className="icon-sm" />
-                          {isPreviewing ? 'Detener' : 'Escuchar'}
+                          {isPreviewing ? t(locale, 'tts.fish.stop') : t(locale, 'tts.fish.listen')}
                         </button>
                         <button
                           class={`btn ${isSelected ? 'btn-primary' : 'btn-secondary'} btn-sm`}
@@ -1292,17 +1332,17 @@ export function TtsView({
                                 voiceId: `fish:${voice.referenceId}`,
                                 fishVoiceName: voice.name
                               },
-                              `Voz seleccionada: ${voice.name}`
+                              t(locale, 'tts.toast.voiceSelected', { name: voice.name })
                             )
                           }
                         >
                           {isSelected ? (
                             <>
                               <Icon name="check" className="icon-sm" />
-                              Activa
+                              {t(locale, 'tts.fish.active')}
                             </>
                           ) : (
-                            'Seleccionar'
+                            t(locale, 'tts.fish.select')
                           )}
                         </button>
                       </div>

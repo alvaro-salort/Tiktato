@@ -1,6 +1,8 @@
 // Frasco de Donaciones (Coin Jar 2D con Matter.js + Fusión Suika)
+import { normalizeLanguagePreference, resolveLanguagePreference, t } from '../shared/i18n';
 import type {} from '../shared/ipc';
 import type {
+  AppLocale,
   GiftCatalogItem,
   JarConfig,
   JarDonor,
@@ -225,6 +227,11 @@ type IncomingJarConfig = Partial<PublicJar> & {
 /* ───────── PARÁMETROS Y DOM ───────── */
 const params = new URLSearchParams(location.search);
 const token = params.get('token') || '';
+const urlLang = params.get('lang');
+let currentLocale: AppLocale = urlLang
+  ? resolveLanguagePreference(normalizeLanguagePreference(urlLang))
+  : 'es';
+let demoStartedOnce = false;
 const isTestMode =
   params.get('test') === '1' ||
   params.get('preview') === '1' ||
@@ -1080,14 +1087,75 @@ function processQueueTick(): void {
   }
 }
 
+function applyJarLocale(locale: AppLocale): void {
+  currentLocale = locale;
+  document.documentElement.lang = locale;
+
+  const actionEl = document.querySelector<HTMLElement>('.alert-action');
+  if (actionEl) actionEl.textContent = t(locale, 'ov.jar.donated');
+
+  const rankImg = document.querySelector<HTMLImageElement>('#leaderboardMedal');
+  if (rankImg) rankImg.alt = t(locale, 'ov.jar.rankAlt');
+
+  const dragEl = document.querySelector<HTMLElement>('.studio-hud-drag');
+  if (dragEl) dragEl.title = t(locale, 'ov.hud.dragTitle');
+
+  const bgBtns: Array<[string, Parameters<typeof t>[1], Parameters<typeof t>[1]]> = [
+    ['green', 'ov.hud.green', 'ov.hud.greenTitle'],
+    ['blue', 'ov.hud.blue', 'ov.hud.blueTitle'],
+    ['magenta', 'ov.hud.magenta', 'ov.hud.magentaTitle'],
+    ['dark', 'ov.hud.dark', 'ov.hud.darkTitle'],
+    ['transparent', 'ov.hud.transparent', 'ov.hud.transparentTitle']
+  ];
+  for (const [bg, labelKey, titleKey] of bgBtns) {
+    const btn = document.querySelector<HTMLElement>(`[data-bg="${bg}"]`);
+    if (btn) {
+      btn.textContent = t(locale, labelKey);
+      btn.title = t(locale, titleKey);
+    }
+  }
+  const toggleTestBtn = document.querySelector<HTMLElement>('#btnStudioToggleTest');
+  if (toggleTestBtn) {
+    toggleTestBtn.textContent = t(locale, 'ov.hud.tests');
+    toggleTestBtn.title = t(locale, 'ov.hud.testsTitle');
+  }
+  const closeBtn = document.querySelector<HTMLElement>('#btnStudioClose');
+  if (closeBtn) {
+    closeBtn.textContent = t(locale, 'ov.hud.close');
+    closeBtn.title = t(locale, 'ov.hud.closeTitle');
+  }
+
+  const testBadge = document.querySelector<HTMLElement>('.test-hud-badge');
+  if (testBadge) testBadge.textContent = t(locale, 'ov.jar.testBadge');
+  const setText = (sel: string, key: Parameters<typeof t>[1]) => {
+    const el = document.querySelector<HTMLElement>(sel);
+    if (el) el.textContent = t(locale, key);
+  };
+  setText('#btnTestRose', 'ov.jar.testRose');
+  setText('#btnTestCombo', 'ov.jar.testCombo');
+  setText('#btnTestGalaxy', 'ov.jar.testGalaxy');
+  setText('#btnTestUniverse', 'ov.jar.testUniverse');
+  setText('#btnTestReset', 'ov.jar.reset');
+
+  const btnToggleDemo = document.querySelector<HTMLButtonElement>('#btnTestToggleDemo');
+  if (btnToggleDemo) {
+    btnToggleDemo.textContent = demoPaused
+      ? t(locale, demoStartedOnce ? 'ov.jar.resumeDemo' : 'ov.jar.startDemo')
+      : t(locale, 'ov.jar.pauseDemo');
+  }
+
+  updateTotalCoinsHud();
+  renderCurrentLeaderboardItem();
+}
+
 /* ───────── HUD: TOTAL COINS Y META ───────── */
 function updateTotalCoinsHud(): void {
   const goal = Math.max(1, Number(currentConfig.goalCoins) || 1000);
   if (totalCoinsCount) {
-    totalCoinsCount.textContent = formatNumber(currentCoinsTotal);
+    totalCoinsCount.textContent = formatNumber(currentCoinsTotal, currentLocale);
   }
   if (goalCoinsTarget) {
-    goalCoinsTarget.textContent = formatNumber(goal);
+    goalCoinsTarget.textContent = formatNumber(goal, currentLocale);
   }
   const ratio = Math.max(0, Math.min(1, currentCoinsTotal / goal));
   if (goalProgressBar) {
@@ -1137,7 +1205,7 @@ function renderCurrentLeaderboardItem(): void {
 
   const visibleDonors = getVisibleDonors();
   if (visibleDonors.length === 0) {
-    if (leaderboardUsername) leaderboardUsername.textContent = 'Esperando donaciones...';
+    if (leaderboardUsername) leaderboardUsername.textContent = t(currentLocale, 'ov.jar.waiting');
     if (leaderboardCoins) leaderboardCoins.textContent = '0';
     if (leaderboardAvatar) {
       leaderboardAvatar.onerror = null;
@@ -1162,7 +1230,7 @@ function renderCurrentLeaderboardItem(): void {
   const rank = currentLeaderboardIndex + 1;
 
   if (leaderboardUsername) leaderboardUsername.textContent = donor.displayName || donor.username;
-  if (leaderboardCoins) leaderboardCoins.textContent = formatNumber(donor.totalCoins);
+  if (leaderboardCoins) leaderboardCoins.textContent = formatNumber(donor.totalCoins, currentLocale);
 
   const safeAvatar = isSafeImageUrl(donor.avatarUrl) ? donor.avatarUrl.trim() : '';
   const initialChar = (donor.displayName || donor.username || 'A').trim().charAt(0).toUpperCase() || 'A';
@@ -1237,14 +1305,17 @@ function showAlert(item: GiftPlanInput & { singleValue?: number }): void {
   if (alertTimer !== null) clearTimeout(alertTimer);
 
   const displayRepeat = Math.max(1, Math.round(Number(item.comboTotal || item.repeatCount || 1)));
-  const userLabel = String(item.displayName || item.username || 'Alguien').trim() || 'Alguien';
+  const someone = t(currentLocale, 'common.someone');
+  const userLabel = String(item.displayName || item.username || someone).trim() || someone;
   if (alertUsername) alertUsername.textContent = userLabel;
-  if (alertGiftName) alertGiftName.textContent = item.giftName || 'Regalo';
-  if (alertRepeatCount) alertRepeatCount.textContent = `x${formatNumber(displayRepeat)}`;
+  if (alertGiftName) alertGiftName.textContent = item.giftName || t(currentLocale, 'common.giftCap');
+  if (alertRepeatCount) alertRepeatCount.textContent = `x${formatNumber(displayRepeat, currentLocale)}`;
 
   const totalValue = Math.max(1, Number(item.singleValue || 1)) * displayRepeat;
-  const coinWord = totalValue === 1 ? 'moneda' : 'monedas';
-  if (alertCoinsValue) alertCoinsValue.textContent = `(${formatNumber(totalValue)} ${coinWord})`;
+  const coinWord = t(currentLocale, totalValue === 1 ? 'common.coin' : 'common.coins');
+  if (alertCoinsValue) {
+    alertCoinsValue.textContent = `(${formatNumber(totalValue, currentLocale)} ${coinWord})`;
+  }
 
   if (alertGiftIcon) {
     const safeGiftUrl = isSafeImageUrl(item.giftPictureUrl)
@@ -1511,8 +1582,21 @@ function handleJarMessage(payload: OverlayWsMessage | Record<string, unknown>): 
 
   if (type === 'hello') {
     const msg = payload as Extract<OverlayWsMessage, { type: 'hello' }>;
+    const lang = msg.config?.language;
+    if (lang === 'es' || lang === 'en' || lang === 'pt') {
+      applyJarLocale(lang);
+    }
     if (Array.isArray(msg.gifts)) registerGiftCatalogEntries(msg.gifts);
     applyConfig(msg.jar, { isReconnect: !isInitialLoad });
+    return;
+  }
+
+  if (type === 'config') {
+    const msg = payload as Extract<OverlayWsMessage, { type: 'config' }>;
+    const lang = msg.config?.language;
+    if (lang === 'es' || lang === 'en' || lang === 'pt') {
+      applyJarLocale(lang);
+    }
     return;
   }
 
@@ -1606,24 +1690,26 @@ function setupTestMode(): void {
   }
 
   document.querySelector('#btnTestRose')?.addEventListener('click', () => {
+    const giftName = t(currentLocale, 'ov.jar.sampleRose');
     enqueueGift({
       giftId: '5655',
       value: 1,
-      giftName: 'Rosa',
-      giftPictureUrl: resolveGiftPictureUrl('5655', 'Rosa'),
+      giftName,
+      giftPictureUrl: resolveGiftPictureUrl('5655', giftName),
       repeatCount: 1,
-      username: 'ViewerDePrueba',
-      displayName: 'Viewer de Prueba',
+      username: 'ViewerDemo',
+      displayName: currentLocale === 'en' ? 'Test Viewer' : currentLocale === 'pt' ? 'Viewer de Teste' : 'Viewer de Prueba',
       profilePictureUrl: ''
     });
   });
 
   document.querySelector('#btnTestCombo')?.addEventListener('click', () => {
+    const giftName = t(currentLocale, 'ov.jar.sampleRose');
     enqueueGift({
       giftId: '5655',
       value: 1,
-      giftName: 'Rosa',
-      giftPictureUrl: resolveGiftPictureUrl('5655', 'Rosa'),
+      giftName,
+      giftPictureUrl: resolveGiftPictureUrl('5655', giftName),
       repeatCount: 10,
       username: 'ComboMaster',
       displayName: 'Combo Master 🔥',
@@ -1632,11 +1718,12 @@ function setupTestMode(): void {
   });
 
   document.querySelector('#btnTestGalaxy')?.addEventListener('click', () => {
+    const giftName = t(currentLocale, 'ov.jar.sampleGalaxy');
     enqueueGift({
       giftId: '11046',
       value: 1000,
-      giftName: 'Galaxia',
-      giftPictureUrl: resolveGiftPictureUrl('11046', 'Galaxia'),
+      giftName,
+      giftPictureUrl: resolveGiftPictureUrl('11046', giftName),
       repeatCount: 1,
       username: 'GalacticWhale',
       displayName: 'Galactic Whale 🌌',
@@ -1659,10 +1746,15 @@ function setupTestMode(): void {
 
   const btnToggleDemo = document.querySelector<HTMLButtonElement>('#btnTestToggleDemo');
   if (btnToggleDemo) {
-    btnToggleDemo.textContent = demoPaused ? 'Iniciar demo' : 'Pausar demo';
+    btnToggleDemo.textContent = demoPaused
+      ? t(currentLocale, 'ov.jar.startDemo')
+      : t(currentLocale, 'ov.jar.pauseDemo');
     btnToggleDemo.addEventListener('click', () => {
+      demoStartedOnce = true;
       demoPaused = !demoPaused;
-      btnToggleDemo.textContent = demoPaused ? 'Reanudar demo' : 'Pausar demo';
+      btnToggleDemo.textContent = demoPaused
+        ? t(currentLocale, 'ov.jar.resumeDemo')
+        : t(currentLocale, 'ov.jar.pauseDemo');
     });
   }
 
@@ -1670,20 +1762,21 @@ function setupTestMode(): void {
     resetJar();
   });
 
-  const sampleGifts = [
-    { giftId: '5655', value: 1, giftName: 'Rosa', repeatCount: 1, username: 'RosaFan' },
-    { giftId: '5655', value: 1, giftName: 'Rosa', repeatCount: 5, username: 'ComboFan' },
-    { giftId: '5487', value: 5, giftName: 'Corazón coreano', repeatCount: 1, username: 'Corazonero' },
-    { giftId: '6104', value: 99, giftName: 'Gorra', repeatCount: 1, username: 'ModGamer' },
-    { giftId: '7168', value: 500, giftName: 'Pistola de dinero', repeatCount: 1, username: 'DonanteTop' },
-    { giftId: '11046', value: 1000, giftName: 'Galaxia', repeatCount: 1, username: 'ElenaLive' }
+  const sampleGifts = () => [
+    { giftId: '5655', value: 1, giftName: t(currentLocale, 'ov.jar.sampleRose'), repeatCount: 1, username: 'RosaFan' },
+    { giftId: '5655', value: 1, giftName: t(currentLocale, 'ov.jar.sampleRose'), repeatCount: 5, username: 'ComboFan' },
+    { giftId: '5487', value: 5, giftName: t(currentLocale, 'ov.jar.sampleFingerHeart'), repeatCount: 1, username: 'HeartFan' },
+    { giftId: '6104', value: 99, giftName: t(currentLocale, 'ov.jar.sampleCap'), repeatCount: 1, username: 'ModGamer' },
+    { giftId: '7168', value: 500, giftName: t(currentLocale, 'ov.jar.sampleMoneyGun'), repeatCount: 1, username: 'TopDonor' },
+    { giftId: '11046', value: 1000, giftName: t(currentLocale, 'ov.jar.sampleGalaxy'), repeatCount: 1, username: 'ElenaLive' }
   ];
 
   if (isTestMode || isStudioMode) {
     if (demoInterval !== null) clearInterval(demoInterval);
     demoInterval = setInterval(() => {
       if (demoPaused || isBackgroundPaused()) return;
-      const randomItem = sampleGifts[Math.floor(Math.random() * sampleGifts.length)];
+      const items = sampleGifts();
+      const randomItem = items[Math.floor(Math.random() * items.length)];
       enqueueGift({
         ...randomItem,
         giftPictureUrl: resolveGiftPictureUrl(randomItem.giftId, randomItem.giftName),
@@ -1712,6 +1805,7 @@ void (async () => {
   initPhysics();
   setupStudioMode();
   setupTestMode();
+  applyJarLocale(currentLocale);
   await loadGiftCatalog();
   await loadState();
   connect();

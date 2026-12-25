@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { AppState, JarConfig } from '../../shared/types';
-import { clampNumber, formatNumber } from '../../shared/utils';
+import { clampNumber } from '../../shared/utils';
 import { safeRendererImageUrl, type BroadcastPlatform } from '../lib/helpers';
+import { useI18n } from '../lib/i18n-context';
 import { Icon } from './Icons';
 import { PlatformConnector } from './PlatformConnector';
 
@@ -17,16 +18,6 @@ export interface JarViewProps {
   onTestJarGift: (sample: { giftName: string; coins: number; repeatCount: number }) => Promise<void>;
   onResetJar: () => Promise<void>;
 }
-
-const STUDIO_STEPS = [
-  'Abre el frasco en su ventana con fondo verde.',
-  'En TikTok LIVE Studio, añade Captura de ventana y activa Chroma Key.'
-] as const;
-
-const OBS_STEPS = [
-  'En OBS Studio, añade una fuente Navegador y pega el enlace.',
-  'Configura la resolución en 800 × 600.'
-] as const;
 
 const JAR_SLOTS: readonly { x: number; bottom: number; rot: number }[] = [
   { x: 34, bottom: 19, rot: -10 },
@@ -68,6 +59,7 @@ export function JarView({
   onTestJarGift,
   onResetJar
 }: JarViewProps) {
+  const { t, formatNum } = useI18n();
   const jar = state.jar;
   const percent = Math.max(0, Math.min(100, Number(jar?.percent) || 0));
   const roundedPercent = Math.round(percent);
@@ -87,19 +79,26 @@ export function JarView({
     const nextGoal = Math.round(clampNumber(goalDraft, goalCoins, 1, 100_000_000));
     setGoalDraft(String(nextGoal));
     if (nextGoal !== goalCoins) {
-      void onUpdateJar({ goalCoins: nextGoal }, 'Meta del frasco actualizada');
+      void onUpdateJar({ goalCoins: nextGoal }, t('jar.toast.goalUpdated'));
     }
   };
 
   const jarItems = (jar?.recentGifts || []).slice(0, JAR_SLOTS.length);
   const topDonor = jar?.topDonors?.[0] || null;
-  const topDonorName = topDonor ? topDonor.displayName || topDonor.username || 'Donante' : '';
+  const topDonorName = topDonor
+    ? topDonor.displayName || topDonor.username || t('jar.donorFallback')
+    : '';
   const topDonorAvatar = safeRendererImageUrl(topDonor?.avatarUrl);
+
+  const studioSteps = [t('jar.studioStep1'), t('jar.studioStep2')];
+  const obsSteps = [t('jar.obsStep1'), t('jar.obsStep2')];
+  const roseLabel = t('ov.jar.sampleRose');
+  const galaxyLabel = t('ov.jar.sampleGalaxy');
 
   return (
     <div id="panel-jar" class="tab-panel" role="tabpanel" aria-labelledby="tab-jar">
       <div class="view-head">
-        <h1 class="view-title">Frasco de donaciones</h1>
+        <h1 class="view-title">{t('jar.heading')}</h1>
         <div class="view-actions">
           <button
             class="btn btn-ghost btn-sm"
@@ -107,7 +106,7 @@ export function JarView({
             onClick={onOpenJarSettings}
           >
             <Icon name="settings" className="icon-sm" />
-            Personalizar frasco
+            {t('jar.customize')}
           </button>
           <button
             class="btn btn-danger-ghost btn-sm"
@@ -115,7 +114,7 @@ export function JarView({
             onClick={() => void onResetJar()}
           >
             <Icon name="trash" className="icon-sm" />
-            Vaciar frasco
+            {t('jar.reset')}
           </button>
         </div>
       </div>
@@ -125,15 +124,15 @@ export function JarView({
           <div class="surface-box surface-pad">
             <div class="jar-progress-top">
               <div class="jar-progress-figure">
-                <strong>{formatNumber(currentCoins)}</strong>
-                <span>/ {formatNumber(goalCoins)} monedas</span>
+                <strong>{formatNum(currentCoins)}</strong>
+                <span>{t('jar.goalOfCoins', { goal: formatNum(goalCoins) })}</span>
               </div>
               <div class="jar-progress-meta tabular">
                 <span>
-                  {formatNumber(currentGifts)} {currentGifts === 1 ? 'regalo' : 'regalos'}
+                  {formatNum(currentGifts)} {t(currentGifts === 1 ? 'common.gift' : 'common.gifts')}
                 </span>
                 <span class={`status-tag ${completed ? 'is-ok' : ''}`}>
-                  {completed ? 'Meta alcanzada' : `${roundedPercent}%`}
+                  {completed ? t('jar.goalReached') : `${roundedPercent}%`}
                 </span>
               </div>
             </div>
@@ -146,7 +145,7 @@ export function JarView({
             </div>
 
             <label class="field jar-goal-input">
-              <span class="field-label">Meta de monedas</span>
+              <span class="field-label">{t('jar.goalInputLabel')}</span>
               <input
                 id="jarGoal"
                 type="number"
@@ -170,27 +169,25 @@ export function JarView({
             onPlatformChange={onPlatformChange}
             url={state.jarUrl || ''}
             urlInputId="jarUrl"
-            urlAriaLabel="Enlace del frasco para OBS Studio"
+            urlAriaLabel={t('jar.urlAria')}
             onOpenStudio={onOpenJarStudio}
             onCopyUrl={onCopyJarUrl}
             onOpenBrowser={onOpenJarBrowser}
-            studioSteps={STUDIO_STEPS}
-            obsSteps={OBS_STEPS}
+            studioSteps={studioSteps}
+            obsSteps={obsSteps}
             autoOpenStudio={Boolean(jar?.autoOpenStudio)}
             onToggleAutoOpen={(checked) =>
               void onUpdateJar(
                 { autoOpenStudio: checked },
-                checked
-                  ? 'El frasco se abrirá automáticamente al iniciar TikTato'
-                  : 'Apertura automática del frasco desactivada'
+                t(checked ? 'jar.toast.autoOpenOn' : 'jar.toast.autoOpenOff')
               )
             }
           />
         </div>
 
-        <section class="surface-box" aria-label="Vista previa del frasco">
+        <section class="surface-box" aria-label={t('jar.previewAria')}>
           <div class="preview-card-head">
-            <h2>Vista previa</h2>
+            <h2>{t('jar.previewTitle')}</h2>
             <span>OBS · LIVE Studio</span>
           </div>
 
@@ -199,9 +196,9 @@ export function JarView({
               <div class="jar-hud-coins">
                 <div class="jar-hud-coins-row">
                   <img class="jar-hud-coin-icon" src="assets/jar/coin-icon.svg" alt="" />
-                  <span class="jar-hud-coins-val">{formatNumber(currentCoins)}</span>
+                  <span class="jar-hud-coins-val">{formatNum(currentCoins)}</span>
                   <span class="jar-hud-coins-sep">/</span>
-                  <span class="jar-hud-coins-goal">{formatNumber(goalCoins)}</span>
+                  <span class="jar-hud-coins-goal">{formatNum(goalCoins)}</span>
                 </div>
                 <div class="jar-hud-progress-track" aria-hidden="true">
                   <div
@@ -253,10 +250,10 @@ export function JarView({
                   )}
                 </span>
                 <div class="jar-hud-leader-copy">
-                  <strong>{topDonor ? topDonorName : 'Esperando donaciones...'}</strong>
+                  <strong>{topDonor ? topDonorName : t('jar.waitingDonations')}</strong>
                   <span class="jar-hud-leader-coins">
                     <img src="assets/jar/coin-icon.svg" alt="" />
-                    {topDonor ? formatNumber(topDonor.totalCoins) : '0'}
+                    {topDonor ? formatNum(topDonor.totalCoins) : '0'}
                   </span>
                 </div>
                 <div class="jar-hud-leader-bar" aria-hidden="true">
@@ -271,28 +268,28 @@ export function JarView({
               class="btn btn-secondary btn-sm"
               type="button"
               onClick={() =>
-                void onTestJarGift({ giftName: 'Rosa', coins: 1, repeatCount: 1 })
+                void onTestJarGift({ giftName: roseLabel, coins: 1, repeatCount: 1 })
               }
             >
-              +1 Rosa
+              {t('jar.testRose')}
             </button>
             <button
               class="btn btn-secondary btn-sm"
               type="button"
               onClick={() =>
-                void onTestJarGift({ giftName: 'Rosa', coins: 1, repeatCount: 10 })
+                void onTestJarGift({ giftName: roseLabel, coins: 1, repeatCount: 10 })
               }
             >
-              +10 Combo
+              {t('jar.testCombo')}
             </button>
             <button
               class="btn btn-secondary btn-sm"
               type="button"
               onClick={() =>
-                void onTestJarGift({ giftName: 'Galaxia', coins: 1000, repeatCount: 1 })
+                void onTestJarGift({ giftName: galaxyLabel, coins: 1000, repeatCount: 1 })
               }
             >
-              +1.000 Galaxia
+              {t('jar.testGalaxy')}
             </button>
           </div>
         </section>

@@ -1,11 +1,20 @@
 import { render, type TargetedKeyboardEvent, type TargetedSubmitEvent } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { SoundEngine } from '../shared/audio-engine';
+import {
+  normalizeLanguagePreference,
+  resolveLanguagePreference,
+  t as translate,
+  type AppLocale,
+  type LanguagePreference,
+  type TranslationKey
+} from '../shared/i18n';
 import type { SettingsPatch, TiktatoApi } from '../shared/ipc';
 import {
   TTSQueue,
   formatChatTTS,
   formatGiftTTS,
+  localeFromVoiceLanguage,
   shouldReadChatMessage,
   type TtsQueueState
 } from '../shared/tts-engine';
@@ -41,11 +50,12 @@ import { OverlayView } from './components/OverlayView';
 import { SoundsView, type ConfirmPrompt } from './components/SoundsView';
 import { TtsView, type FishKeyStatusState } from './components/TtsView';
 import {
-  EVENT_LABELS,
+  LANG_STORAGE_KEY,
   TAB_STORAGE_KEY,
   THEME_STORAGE_KEY,
   deriveConnectionUiState,
   findCatalogGift,
+  getEventLabels,
   getResolvedTtsProvider,
   getResolvedVoiceId,
   getSpecificGiftRules,
@@ -56,15 +66,34 @@ import {
   storeSavedPlatform,
   type BroadcastPlatform
 } from './lib/helpers';
+import { I18nProvider } from './lib/i18n-context';
 
 export type TabId = 'sounds' | 'overlay' | 'jar' | 'tts';
 
-const TABS: readonly { id: TabId; label: string; icon: IconName }[] = [
-  { id: 'sounds', label: 'Sonidos y Alertas', icon: 'music' },
-  { id: 'overlay', label: 'Overlay de Alertas', icon: 'monitor' },
-  { id: 'jar', label: 'Frasco de Donaciones', icon: 'coins' },
-  { id: 'tts', label: 'Voz del Chat (TTS)', icon: 'volume' }
+const TABS: readonly { id: TabId; labelKey: TranslationKey; icon: IconName }[] = [
+  { id: 'sounds', labelKey: 'app.tab.sounds', icon: 'music' },
+  { id: 'overlay', labelKey: 'app.tab.overlay', icon: 'monitor' },
+  { id: 'jar', labelKey: 'app.tab.jar', icon: 'coins' },
+  { id: 'tts', labelKey: 'app.tab.tts', icon: 'volume' }
 ];
+
+function readSavedLocale(): AppLocale {
+  try {
+    const raw = localStorage.getItem(LANG_STORAGE_KEY);
+    if (raw === 'es' || raw === 'en' || raw === 'pt') return raw;
+  } catch {
+    // Ignored.
+  }
+  return resolveLanguagePreference('auto');
+}
+
+function storeResolvedLocale(locale: AppLocale): void {
+  try {
+    localStorage.setItem(LANG_STORAGE_KEY, locale);
+  } catch {
+    // Ignored.
+  }
+}
 
 function readSavedTab(): TabId {
   try {
@@ -125,10 +154,20 @@ export function App({ apiOverride }: AppProps = {}) {
   const [activeTab, setActiveTab] = useState<TabId>(() => readSavedTab());
   const [usernameDraft, setUsernameDraft] = useState('');
 
-  // Theme state
+  // Theme & language state
   const [themePref, setThemePref] = useState<ThemePreference>(() => readSavedThemePref());
   const [resolvedTheme, setResolvedTheme] = useState<ResolvedTheme>(() =>
     resolveThemePreference(readSavedThemePref())
+  );
+  const [languagePref, setLanguagePref] = useState<LanguagePreference>('auto');
+  const [resolvedLocale, setResolvedLocale] = useState<AppLocale>(() => readSavedLocale());
+  const localeRef = useRef<AppLocale>(resolvedLocale);
+  localeRef.current = resolvedLocale;
+
+  const tr = useCallback(
+    (key: TranslationKey, params?: Readonly<Record<string, string | number>>) =>
+      translate(localeRef.current, key, params),
+    []
   );
 
   // Dialogs
@@ -182,6 +221,22 @@ export function App({ apiOverride }: AppProps = {}) {
   });
 
   const applyState = useCallback((next: AppState | null | undefined) => {
+    if (next) {
+      if (next.language) {
+        setLanguagePref(normalizeLanguagePreference(next.language));
+      }
+      if (
+        next.resolvedLanguage === 'es' ||
+        next.resolvedLanguage === 'en' ||
+        next.resolvedLanguage === 'pt'
+      ) {
+        setResolvedLocale(next.resolvedLanguage);
+        localeRef.current = next.resolvedLanguage;
+      }
+      if (next.whatsNew !== undefined) {
+        setWhatsNewNotes(next.whatsNew);
+      }
+    }
     setState((prev) => {
       const merged = mergeIncomingState(prev, next);
       stateRef.current = merged;
@@ -232,7 +287,7 @@ export function App({ apiOverride }: AppProps = {}) {
       },
       fishSynthesizer: async ({ text, referenceId, model, speed }) => {
         if (!api?.fishSynthesize) {
-          return { ok: false, error: 'Síntesis de Fish Audio no disponible' };
+          return { ok: false, error: tr('tts.toast.synthUnavailable') };
         }
         return api.fishSynthesize({ text, referenceId, model, speed });
       }
@@ -277,6 +332,15 @@ export function App({ apiOverride }: AppProps = {}) {
     return () => window.clearInterval(timer);
   }, [themePref]);
 
+  // Keep <html lang>, <title>, and localStorage synced with active locale
+  useEffect(() => {
+    storeResolvedLocale(resolvedLocale);
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = resolvedLocale;
+      document.title = translate(resolvedLocale, 'app.title');
+    }
+  }, [resolvedLocale]);
+
   // Sync username draft from server state when it updates externally
   useEffect(() => {
     if (state?.username !== undefined) {
@@ -310,7 +374,9 @@ export function App({ apiOverride }: AppProps = {}) {
 
       if (!curState?.tts?.enabled) return;
       const tts = curState.tts;
-      const username = event.displayName || event.username || 'Alguien';
+      const curLoc = localeRef.current;
+      const ttsLoc = localeFromVoiceLanguage(tts.voiceLanguage, curLoc);
+      const username = event.displayName || event.username || translate(ttsLoc, 'common.someone');
 
       if (event.type === 'chat') {
         if (!shouldReadChatMessage(event, tts)) return;
@@ -349,7 +415,12 @@ export function App({ apiOverride }: AppProps = {}) {
         const minCoins = Number(tts.minCoins ?? 1);
         const coins = Number(event.coins || 0);
         if (coins < minCoins) return;
-        const text = formatGiftTTS(username, event.giftName || 'un regalo', event.repeatCount || 1);
+        const text = formatGiftTTS(
+          username,
+          event.giftName || translate(ttsLoc, 'common.aGift'),
+          event.repeatCount || 1,
+          ttsLoc
+        );
         const giftMsgId = event.msgId
           ? tts.playEveryStreak
             ? `${event.msgId}:${event.repeatCount || 1}`
@@ -409,13 +480,13 @@ export function App({ apiOverride }: AppProps = {}) {
       } else if (info.status === 'not-available') {
         if (manualUpdateCheckRef.current) {
           manualUpdateCheckRef.current = false;
-          showToast('Ya tienes la última versión de TikTato');
+          showToast(tr('update.upToDate'));
         }
       } else if (info.status === 'error') {
         setDownloadingUpdate(false);
         setInstallingUpdate(false);
         manualUpdateCheckRef.current = false;
-        showToast(info.message || 'Error al comprobar o descargar la actualización', 'error');
+        showToast(info.message || tr('update.downloadFailed'), 'error');
       }
     };
 
@@ -454,9 +525,7 @@ export function App({ apiOverride }: AppProps = {}) {
       .catch((err) => {
         if (cancelled) return;
         setLoading(false);
-        setErrorBanner(
-          err instanceof Error ? err.message : 'No se pudo iniciar la interfaz de TikTato.'
-        );
+        setErrorBanner(err instanceof Error ? err.message : tr('app.boot.initError'));
       });
 
     return () => {
@@ -510,10 +579,7 @@ export function App({ apiOverride }: AppProps = {}) {
         if (toastMessage) showToast(toastMessage);
         return true;
       } catch (err) {
-        showToast(
-          err instanceof Error ? err.message : 'No se pudo guardar la configuración',
-          'error'
-        );
+        showToast(err instanceof Error ? err.message : tr('conn.saveSettingsFailed'), 'error');
         return false;
       }
     },
@@ -523,6 +589,14 @@ export function App({ apiOverride }: AppProps = {}) {
   const handleThemeChange = (pref: ThemePreference) => {
     setThemePref(pref);
     void updateSettings({ theme: pref });
+  };
+
+  const handleLanguageChange = (pref: LanguagePreference) => {
+    setLanguagePref(pref);
+    const nextResolved = resolveLanguagePreference(pref);
+    setResolvedLocale(nextResolved);
+    localeRef.current = nextResolved;
+    void updateSettings({ language: pref });
   };
 
   const handleToggleSidebarTheme = () => {
@@ -546,14 +620,14 @@ export function App({ apiOverride }: AppProps = {}) {
       const fresh = await api.bootstrap();
       applyState(fresh);
       if (!result.ok) {
-        const msg = result.error || 'No se pudo conectar.';
+        const msg = result.error || tr('conn.connectFailed');
         setErrorBanner(msg);
         showToast(msg, 'error');
       } else {
-        showToast('Conectado a TikTok LIVE');
+        showToast(tr('conn.connectedToast'));
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'No se pudo conectar.';
+      const msg = err instanceof Error ? err.message : tr('conn.connectFailed');
       setErrorBanner(msg);
       showToast(msg, 'error');
     }
@@ -564,15 +638,15 @@ export function App({ apiOverride }: AppProps = {}) {
     try {
       const nextState = await api.disconnect();
       applyState(nextState);
-      showToast('Desconectado');
+      showToast(tr('conn.disconnectedToast'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo desconectar', 'error');
+      showToast(err instanceof Error ? err.message : tr('conn.disconnectFailed'), 'error');
     }
   };
 
   const handleSaveRules = async (
     rules: AlertRule[],
-    toastMessage = 'Reglas guardadas'
+    toastMessage = tr('sounds.toast.rulesSaved')
   ): Promise<boolean> => {
     if (!api) return false;
     try {
@@ -581,7 +655,7 @@ export function App({ apiOverride }: AppProps = {}) {
       if (toastMessage) showToast(toastMessage);
       return true;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudieron guardar las reglas', 'error');
+      showToast(err instanceof Error ? err.message : tr('sounds.toast.rulesFailed'), 'error');
       return false;
     }
   };
@@ -599,11 +673,11 @@ export function App({ apiOverride }: AppProps = {}) {
       applyState(fresh);
       const imported = result.sound || fresh.sounds[fresh.sounds.length - 1] || null;
       if (imported) {
-        showToast(`Sonido «${imported.name}» añadido`);
+        showToast(tr('sounds.toast.imported', { name: imported.name }));
       }
       return imported;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo añadir el sonido', 'error');
+      showToast(err instanceof Error ? err.message : tr('sounds.toast.importFailed'), 'error');
       return null;
     }
   };
@@ -616,41 +690,41 @@ export function App({ apiOverride }: AppProps = {}) {
   const handleDeleteSound = async (sound: SoundFile) => {
     if (!api) return;
     const confirmed = await confirmAction({
-      title: 'Eliminar sonido',
-      message: `Se eliminará «${sound.name}». Las reglas que lo usen pasarán a Moneda.`,
-      acceptLabel: 'Eliminar sonido',
+      title: tr('sounds.confirm.deleteSoundTitle'),
+      message: tr('sounds.confirm.deleteSoundMessage', { name: sound.name }),
+      acceptLabel: tr('sounds.confirm.deleteSoundAccept'),
       destructive: true
     });
     if (!confirmed) return;
     try {
       const res = await api.deleteSound(sound.id);
       if (!res?.ok) {
-        showToast(res?.error || 'No se pudo eliminar el sonido', 'error');
+        showToast(res?.error || tr('sounds.toast.soundDeleteFailed'), 'error');
         return;
       }
       const fresh = await api.bootstrap();
       applyState(fresh);
-      showToast('Sonido eliminado');
+      showToast(tr('sounds.toast.soundDeleted'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo eliminar el sonido', 'error');
+      showToast(err instanceof Error ? err.message : tr('sounds.toast.soundDeleteFailed'), 'error');
     }
   };
 
   const handlePreviewSound = async (soundId: string, ruleVolume = 1) => {
     const audio = audioRef.current;
     const curState = stateRef.current;
-    const sound = resolveClientSound(soundId, curState?.sounds || []);
+    const sound = resolveClientSound(soundId, curState?.sounds || [], localeRef.current);
     if (!audio || !sound) {
-      showToast('El archivo de sonido no está disponible', 'error');
+      showToast(tr('sounds.toast.soundMissing'), 'error');
       return;
     }
     try {
       const baseVolume = Math.max(0.25, Number(curState?.masterVolume ?? 0.8));
       await audio.preview(sound, baseVolume * Number(ruleVolume ?? 1));
-      showToast(`Reproduciendo ${sound.name}`);
+      showToast(tr('sounds.toast.playing', { name: sound.name || '' }));
     } catch (err) {
       showToast(
-        err instanceof Error ? err.message : `No se pudo reproducir ${sound.name}`,
+        err instanceof Error ? err.message : tr('sounds.toast.playFailed', { name: sound.name || '' }),
         'error'
       );
     }
@@ -661,18 +735,18 @@ export function App({ apiOverride }: AppProps = {}) {
     try {
       const nextState = await api.refreshGifts();
       applyState(nextState);
-      showToast(`Catálogo actualizado (${nextState.gifts?.length || 0} regalos)`);
+      showToast(tr('sounds.toast.catalogUpdated', { count: nextState.gifts?.length || 0 }));
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'No se pudo actualizar el catálogo de regalos',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : tr('sounds.toast.catalogFailed'), 'error');
     }
   };
 
   const handleTestEvent = async (type: EventType) => {
     if (!api) return;
     const curState = stateRef.current;
+    const curLoc = localeRef.current;
+    const labels = getEventLabels(curLoc);
+    const sampleRose = translate(curLoc, 'ov.jar.sampleRose');
     try {
       if (type === 'gift' && curState) {
         const firstSpecific = getSpecificGiftRules(curState.rules).find(
@@ -683,7 +757,7 @@ export function App({ apiOverride }: AppProps = {}) {
             giftId: firstSpecific.giftId,
             giftName: firstSpecific.giftName
           });
-          const giftName = firstSpecific.giftName || catalogGift?.name || 'Rosa';
+          const giftName = firstSpecific.giftName || catalogGift?.name || sampleRose;
           const coins = Math.max(
             1,
             Number(firstSpecific.minCoins) || Number(catalogGift?.coins) || 1
@@ -699,7 +773,7 @@ export function App({ apiOverride }: AppProps = {}) {
             repeatCount: 1
           });
           if (res?.state) applyState(res.state);
-          showToast(`Alerta de prueba enviada: ${giftName}`);
+          showToast(tr('sounds.toast.testGiftSent', { name: giftName }));
           return;
         }
       }
@@ -707,21 +781,15 @@ export function App({ apiOverride }: AppProps = {}) {
       const res = await api.testEvent({
         type,
         giftId: type === 'gift' ? '5655' : '',
-        giftName: type === 'gift' ? 'Rosa' : '',
+        giftName: type === 'gift' ? sampleRose : '',
         coins: type === 'gift' ? 1 : 0,
         repeatCount: type === 'like' ? 25 : 1,
-        message:
-          type === 'chat'
-            ? '¡Hola a todos! Este es un mensaje de prueba de chat en directo.'
-            : ''
+        message: type === 'chat' ? tr('sounds.testChatSample') : ''
       });
       if (res?.state) applyState(res.state);
-      showToast(`Evento de prueba enviado: ${EVENT_LABELS[type]}`);
+      showToast(tr('sounds.toast.testEventSent', { name: labels[type] }));
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'No se pudo enviar el evento de prueba',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : tr('sounds.toast.testFailed'), 'error');
     }
   };
 
@@ -733,13 +801,10 @@ export function App({ apiOverride }: AppProps = {}) {
       if (res?.error) {
         showToast(res.error, 'error');
       } else {
-        showToast('Ventana de overlay abierta para TikTok LIVE Studio');
+        showToast(tr('overlay.toast.studioOpened'));
       }
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'No se pudo abrir la ventana del overlay',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : tr('overlay.toast.studioFailed'), 'error');
     }
   };
 
@@ -747,9 +812,9 @@ export function App({ apiOverride }: AppProps = {}) {
     if (!api) return;
     try {
       await api.copyOverlayUrl();
-      showToast('Enlace del overlay copiado');
+      showToast(tr('overlay.toast.urlCopied'));
     } catch {
-      showToast('No se pudo copiar el enlace del overlay', 'error');
+      showToast(tr('overlay.toast.copyFailed'), 'error');
     }
   };
 
@@ -758,7 +823,7 @@ export function App({ apiOverride }: AppProps = {}) {
     try {
       await api.openOverlay();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo abrir el overlay', 'error');
+      showToast(err instanceof Error ? err.message : tr('overlay.toast.openFailed'), 'error');
     }
   };
 
@@ -769,13 +834,10 @@ export function App({ apiOverride }: AppProps = {}) {
       if (res?.error) {
         showToast(res.error, 'error');
       } else {
-        showToast('Ventana del frasco abierta para TikTok LIVE Studio');
+        showToast(tr('jar.toast.studioOpened'));
       }
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'No se pudo abrir la ventana del frasco',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : tr('jar.toast.studioFailed'), 'error');
     }
   };
 
@@ -783,9 +845,9 @@ export function App({ apiOverride }: AppProps = {}) {
     if (!api) return;
     try {
       await api.copyJarUrl();
-      showToast('Enlace del frasco copiado');
+      showToast(tr('jar.toast.urlCopied'));
     } catch {
-      showToast('No se pudo copiar el enlace del frasco', 'error');
+      showToast(tr('jar.toast.copyFailed'), 'error');
     }
   };
 
@@ -794,7 +856,7 @@ export function App({ apiOverride }: AppProps = {}) {
     try {
       await api.openJar();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo abrir el frasco', 'error');
+      showToast(err instanceof Error ? err.message : tr('jar.toast.openFailed'), 'error');
     }
   };
 
@@ -809,32 +871,29 @@ export function App({ apiOverride }: AppProps = {}) {
       if (res?.state) applyState(res.state);
       showToast(
         sample.repeatCount > 1
-          ? `Combo ${sample.giftName} ×${sample.repeatCount} enviado al frasco`
-          : `${sample.giftName} de prueba enviada al frasco`
+          ? tr('jar.toast.testComboSent', { name: sample.giftName, count: sample.repeatCount })
+          : tr('jar.toast.testGiftSent', { name: sample.giftName })
       );
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'No se pudo enviar el regalo de prueba',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : tr('jar.toast.testFailed'), 'error');
     }
   };
 
   const handleResetJar = async () => {
     if (!api) return;
     const confirmed = await confirmAction({
-      title: 'Vaciar frasco',
-      message: 'Se reiniciarán las monedas, los regalos y el ranking de donantes.',
-      acceptLabel: 'Vaciar frasco',
+      title: tr('jar.confirm.resetTitle'),
+      message: tr('jar.confirm.resetMessage'),
+      acceptLabel: tr('jar.confirm.resetAccept'),
       destructive: true
     });
     if (!confirmed) return;
     try {
       const nextState = await api.resetJar();
       applyState(nextState);
-      showToast('Frasco reiniciado');
+      showToast(tr('jar.toast.resetDone'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo reiniciar el frasco', 'error');
+      showToast(err instanceof Error ? err.message : tr('jar.toast.resetFailed'), 'error');
     }
   };
 
@@ -850,10 +909,10 @@ export function App({ apiOverride }: AppProps = {}) {
         stateRef.current = next;
         return next;
       });
-      showToast('API Key de Fish Audio guardada');
+      showToast(tr('tts.toast.keySaved'));
       return true;
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo guardar la API Key', 'error');
+      showToast(err instanceof Error ? err.message : tr('tts.toast.keySaveFailed'), 'error');
       return false;
     }
   };
@@ -878,15 +937,15 @@ export function App({ apiOverride }: AppProps = {}) {
           message: '',
           credit: res.credit ?? null
         });
-        showToast('Conexión con Fish Audio verificada');
+        showToast(tr('tts.toast.keyValid'));
         return true;
       }
-      const errMsg = res?.error || 'API Key inválida';
+      const errMsg = res?.error || tr('tts.toast.keyInvalid');
       setFishKeyStatus({ status: 'invalid', message: errMsg, credit: null });
       showToast(errMsg, 'error');
       return false;
     } catch (err) {
-      const errMsg = err instanceof Error ? err.message : 'Error al probar conexión';
+      const errMsg = err instanceof Error ? err.message : tr('tts.toast.keyTestFailed');
       setFishKeyStatus({ status: 'invalid', message: errMsg, credit: null });
       showToast(errMsg, 'error');
       return false;
@@ -896,9 +955,9 @@ export function App({ apiOverride }: AppProps = {}) {
   const handleDeleteFishKey = async () => {
     if (!api) return;
     const confirmed = await confirmAction({
-      title: 'Eliminar API Key de Fish Audio',
-      message: 'Se eliminará tu clave guardada de este equipo.',
-      acceptLabel: 'Eliminar clave',
+      title: tr('tts.confirm.deleteKeyTitle'),
+      message: tr('tts.confirm.deleteKeyMessage'),
+      acceptLabel: tr('tts.confirm.deleteKeyAccept'),
       destructive: true
     });
     if (!confirmed) return;
@@ -911,9 +970,9 @@ export function App({ apiOverride }: AppProps = {}) {
         stateRef.current = next;
         return next;
       });
-      showToast('API Key de Fish Audio eliminada');
+      showToast(tr('tts.toast.keyDeleted'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo eliminar la API Key', 'error');
+      showToast(err instanceof Error ? err.message : tr('tts.toast.keyDeleteFailed'), 'error');
     }
   };
 
@@ -922,13 +981,10 @@ export function App({ apiOverride }: AppProps = {}) {
     if (!api?.fishClearCache) return true;
     try {
       await api.fishClearCache();
-      showToast('Caché de Fish Audio vaciada');
+      showToast(tr('tts.toast.cacheCleared'));
       return true;
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'No se pudo limpiar la caché de Fish Audio',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : tr('tts.toast.cacheClearFailed'), 'error');
       return false;
     }
   };
@@ -941,20 +997,18 @@ export function App({ apiOverride }: AppProps = {}) {
     try {
       await audio.unlock();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo activar el audio', 'error');
+      showToast(err instanceof Error ? err.message : tr('tts.toast.audioUnlockFailed'), 'error');
       return;
     }
     const tts = curState.tts;
     const provider = getResolvedTtsProvider(tts);
     const voiceId = getResolvedVoiceId(tts);
+    const ttsLoc = localeFromVoiceLanguage(tts.voiceLanguage, localeRef.current);
     if (provider === 'fish' && !curState.hasFishApiKey) {
-      showToast(
-        'Configura tu API Key de Fish Audio para usar esta voz (reproduciendo respaldo local).',
-        'error'
-      );
+      showToast(tr('tts.toast.fishFallbackLocal'), 'error');
     }
     queue.enqueue({
-      text: '¡Hola! La voz y el texto a voz de TikTato están funcionando en directo.',
+      text: translate(ttsLoc, 'tts.toast.testText'),
       type: 'test',
       test: true,
       voiceId,
@@ -967,12 +1021,12 @@ export function App({ apiOverride }: AppProps = {}) {
       antiSpam: Boolean(tts.antiSpam),
       maxChars: tts.maxChars || 120
     });
-    showToast('Reproduciendo prueba de voz…');
+    showToast(tr('tts.toast.playingTest'));
   };
 
   const handleSkipTts = () => {
     ttsQueueRef.current?.skip();
-    showToast('Mensaje de voz saltado');
+    showToast(tr('tts.toast.skipped'));
   };
 
   const handleToggleMuteTts = () => {
@@ -980,10 +1034,10 @@ export function App({ apiOverride }: AppProps = {}) {
     if (!queue) return;
     if (queue.isMuted) {
       queue.mute(false);
-      showToast('Voz reanudada');
+      showToast(tr('tts.toast.resumed'));
     } else {
       queue.mute(true);
-      showToast('Cola de voz silenciada y vaciada');
+      showToast(tr('tts.toast.muted'));
     }
   };
 
@@ -994,34 +1048,31 @@ export function App({ apiOverride }: AppProps = {}) {
       const res = await api.loginTikTok();
       if (res?.canceled) return;
       if (!res?.ok) {
-        showToast(res?.error || 'No se pudo iniciar sesión en TikTok', 'error');
+        showToast(res?.error || tr('conn.sessionLoginFailed'), 'error');
         return;
       }
       const fresh = await api.bootstrap();
       applyState(fresh);
-      showToast('Sesión de TikTok guardada');
+      showToast(tr('conn.sessionSaved'));
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'No se pudo iniciar sesión en TikTok',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : tr('conn.sessionLoginFailed'), 'error');
     }
   };
 
   const handleClearSession = async () => {
     if (!api) return;
     const confirmed = await confirmAction({
-      title: 'Borrar sesión de TikTok',
-      message: 'Se borrarán las cookies guardadas y tendrás que iniciar sesión otra vez.',
-      acceptLabel: 'Borrar sesión',
+      title: tr('conn.clearSessionTitle'),
+      message: tr('conn.clearSessionMessage'),
+      acceptLabel: tr('conn.clearSessionAccept'),
       destructive: true
     });
     if (!confirmed) return;
     try {
       await api.logoutTikTok();
-      await updateSettings({ clearSession: true }, 'Sesión borrada');
+      await updateSettings({ clearSession: true }, tr('conn.sessionCleared'));
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'No se pudo borrar la sesión', 'error');
+      showToast(err instanceof Error ? err.message : tr('conn.sessionClearFailed'), 'error');
     }
   };
 
@@ -1033,17 +1084,11 @@ export function App({ apiOverride }: AppProps = {}) {
       const res = (await api.checkForUpdates()) as { ok?: boolean; error?: string } | null;
       if (res && res.ok === false) {
         manualUpdateCheckRef.current = false;
-        showToast(
-          res.error || 'Las actualizaciones automáticas solo están disponibles en la versión instalada.',
-          'info'
-        );
+        showToast(res.error || tr('update.onlyInstalled'), 'info');
       }
     } catch (err) {
       manualUpdateCheckRef.current = false;
-      showToast(
-        err instanceof Error ? err.message : 'No se pudieron comprobar actualizaciones',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : tr('update.checkFailed'), 'error');
     }
   };
 
@@ -1054,14 +1099,11 @@ export function App({ apiOverride }: AppProps = {}) {
       const res = (await api.downloadUpdate()) as { ok?: boolean; error?: string } | null;
       if (res && res.ok === false) {
         setDownloadingUpdate(false);
-        showToast(res.error || 'Error al descargar la actualización', 'error');
+        showToast(res.error || tr('update.downloadFailed'), 'error');
       }
     } catch (err) {
       setDownloadingUpdate(false);
-      showToast(
-        err instanceof Error ? err.message : 'Error al descargar la actualización',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : tr('update.downloadFailed'), 'error');
     }
   };
 
@@ -1072,18 +1114,15 @@ export function App({ apiOverride }: AppProps = {}) {
       const res = await api.installUpdate();
       if (res && res.ok === false) {
         setInstallingUpdate(false);
-        showToast(res.error || 'No se pudo instalar la actualización', 'error');
+        showToast(res.error || tr('update.installFailed'), 'error');
       }
     } catch (err) {
       setInstallingUpdate(false);
-      showToast(
-        err instanceof Error ? err.message : 'No se pudo instalar la actualización',
-        'error'
-      );
+      showToast(err instanceof Error ? err.message : tr('update.installFailed'), 'error');
     }
   };
 
-  const conn = deriveConnectionUiState(state?.status);
+  const conn = deriveConnectionUiState(state?.status, resolvedLocale);
   const anyDialogOpen =
     settingsOpen ||
     helpOpen ||
@@ -1104,7 +1143,7 @@ export function App({ apiOverride }: AppProps = {}) {
     if (conn.disableConnect) return;
     const cleaned = usernameDraft.trim().replace(/^@/, '');
     if (!cleaned) {
-      showToast('Escribe el usuario de TikTok que está en directo.', 'error');
+      showToast(tr('conn.enterUsername'), 'error');
       usernameInputRef.current?.focus();
       return;
     }
@@ -1114,10 +1153,11 @@ export function App({ apiOverride }: AppProps = {}) {
   const sidebarStatusSubtext = conn.isConnected
     ? state?.username
       ? `@${state.username}`
-      : 'En directo'
-    : conn.message || 'Sin directo activo';
+      : tr('conn.liveFallback')
+    : conn.message || tr('conn.idleSubtext');
 
   return (
+    <I18nProvider locale={resolvedLocale}>
     <div class="app">
       {toast && !anyDialogOpen && (
         <div
@@ -1129,13 +1169,13 @@ export function App({ apiOverride }: AppProps = {}) {
         </div>
       )}
 
-      <aside class="app-sidebar" aria-label="Navegación principal">
+      <aside class="app-sidebar" aria-label={tr('app.navAria')}>
         <div class="sidebar-inner">
           <div class="sidebar-brand">
-            <img class="sidebar-logo" src="assets/logo.png" alt="Logo de TikTato" />
+            <img class="sidebar-logo" src="assets/logo.png" alt={tr('app.logoAlt')} />
             <div class="sidebar-brand-text">
               <span class="sidebar-brand-name">TikTato</span>
-              <span class="sidebar-version">v{state?.appVersion || '2.2.0'}</span>
+              <span class="sidebar-version">v{state?.appVersion || '2.3.0'}</span>
             </div>
           </div>
 
@@ -1147,7 +1187,7 @@ export function App({ apiOverride }: AppProps = {}) {
             </div>
           </div>
 
-          <nav class="sidebar-nav" role="tablist" aria-label="Secciones de la aplicación">
+          <nav class="sidebar-nav" role="tablist" aria-label={tr('app.sectionsAria')}>
             {TABS.map((tab, index) => {
               const isActive = activeTab === tab.id;
               return (
@@ -1167,7 +1207,7 @@ export function App({ apiOverride }: AppProps = {}) {
                   onKeyDown={(e) => handleTabKeyDown(index, e)}
                 >
                   <Icon name={tab.icon} />
-                  <span class="nav-tab-label">{tab.label}</span>
+                  <span class="nav-tab-label">{tr(tab.labelKey)}</span>
                 </button>
               );
             })}
@@ -1177,11 +1217,11 @@ export function App({ apiOverride }: AppProps = {}) {
             <button
               class="sidebar-action"
               type="button"
-              title={resolvedTheme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              title={resolvedTheme === 'dark' ? tr('app.theme.toLightTitle') : tr('app.theme.toDarkTitle')}
               onClick={handleToggleSidebarTheme}
             >
               <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} />
-              <span>{resolvedTheme === 'dark' ? 'Modo claro' : 'Modo oscuro'}</span>
+              <span>{resolvedTheme === 'dark' ? tr('app.theme.toLight') : tr('app.theme.toDark')}</span>
             </button>
 
             <button
@@ -1195,7 +1235,7 @@ export function App({ apiOverride }: AppProps = {}) {
               }}
             >
               <Icon name="settings" />
-              <span>Ajustes</span>
+              <span>{tr('app.settings')}</span>
             </button>
 
             <button
@@ -1205,7 +1245,7 @@ export function App({ apiOverride }: AppProps = {}) {
               onClick={() => setHelpOpen(true)}
             >
               <Icon name="help" />
-              <span>Ayuda y conexión</span>
+              <span>{tr('app.help')}</span>
             </button>
           </div>
         </div>
@@ -1225,9 +1265,9 @@ export function App({ apiOverride }: AppProps = {}) {
                   name="username"
                   type="text"
                   autocomplete="off"
-                  placeholder="usuario"
+                  placeholder={tr('conn.usernamePlaceholder')}
                   maxLength={80}
-                  aria-label="Usuario de TikTok LIVE"
+                  aria-label={tr('conn.usernameAria')}
                   value={usernameDraft}
                   disabled={conn.disableConnect}
                   onInput={(e) => setUsernameDraft(e.currentTarget.value)}
@@ -1239,7 +1279,11 @@ export function App({ apiOverride }: AppProps = {}) {
                   type="submit"
                   disabled={conn.disableConnect}
                 >
-                  {conn.isConnecting ? (conn.isReconnecting ? 'Buscando…' : 'Conectando…') : 'Conectar'}
+                  {conn.isConnecting
+                    ? conn.isReconnecting
+                      ? tr('conn.reconnecting')
+                      : tr('conn.connecting')
+                    : tr('conn.connect')}
                 </button>
               )}
               {conn.canDisconnect && (
@@ -1248,34 +1292,34 @@ export function App({ apiOverride }: AppProps = {}) {
                   type="button"
                   onClick={() => void handleDisconnect()}
                 >
-                  Desconectar
+                  {tr('conn.disconnect')}
                 </button>
               )}
             </form>
 
-            <div class="session-stats" aria-label="Resumen de la sesión">
-              <div class="stat-item" title="Espectadores en vivo">
+            <div class="session-stats" aria-label={tr('conn.statsAria')}>
+              <div class="stat-item" title={tr('conn.stat.viewersTitle')}>
                 <Icon name="eye" className="icon-sm" />
-                <strong>{formatNumber(state.status?.viewerCount || 0)}</strong>
-                <span>Viendo</span>
+                <strong>{formatNumber(state.status?.viewerCount || 0, resolvedLocale)}</strong>
+                <span>{tr('conn.stat.viewers')}</span>
               </div>
               <span class="stat-sep" aria-hidden="true" />
-              <div class="stat-item" title="Regalos recibidos">
+              <div class="stat-item" title={tr('conn.stat.giftsTitle')}>
                 <Icon name="gift" className="icon-sm" />
-                <strong>{formatNumber(state.stats?.gifts ?? 0)}</strong>
-                <span>Regalos</span>
+                <strong>{formatNumber(state.stats?.gifts ?? 0, resolvedLocale)}</strong>
+                <span>{tr('conn.stat.gifts')}</span>
               </div>
               <span class="stat-sep" aria-hidden="true" />
-              <div class="stat-item" title="Monedas acumuladas">
+              <div class="stat-item" title={tr('conn.stat.coinsTitle')}>
                 <Icon name="coins" className="icon-sm" />
-                <strong>{formatNumber(state.stats?.coins ?? 0)}</strong>
-                <span>Monedas</span>
+                <strong>{formatNumber(state.stats?.coins ?? 0, resolvedLocale)}</strong>
+                <span>{tr('conn.stat.coins')}</span>
               </div>
               <span class="stat-sep" aria-hidden="true" />
-              <div class="stat-item" title="Nuevos seguidores">
+              <div class="stat-item" title={tr('conn.stat.followsTitle')}>
                 <Icon name="follow" className="icon-sm" />
-                <strong>{formatNumber(state.stats?.follows ?? 0)}</strong>
-                <span>Follows</span>
+                <strong>{formatNumber(state.stats?.follows ?? 0, resolvedLocale)}</strong>
+                <span>{tr('conn.stat.follows')}</span>
               </div>
             </div>
           </header>
@@ -1289,7 +1333,7 @@ export function App({ apiOverride }: AppProps = {}) {
                 <button
                   class="icon-btn"
                   type="button"
-                  aria-label="Cerrar error"
+                  aria-label={tr('conn.closeErrorAria')}
                   onClick={() => setErrorBanner('')}
                 >
                   <Icon name="close" />
@@ -1307,20 +1351,22 @@ export function App({ apiOverride }: AppProps = {}) {
                 <div class="update-banner-text">
                   <strong>
                     {updateStatus.status === 'ready'
-                      ? `Versión ${updateStatus.version} lista`
+                      ? tr('update.readyTitle', { version: updateStatus.version })
                       : updateStatus.status === 'available'
-                        ? `Nueva versión ${updateStatus.version} disponible`
+                        ? tr('update.availableTitle', { version: updateStatus.version })
                         : updateStatus.status === 'downloading'
-                          ? 'Descargando actualización'
-                          : 'Error de actualización'}
+                          ? tr('update.downloadingTitle')
+                          : tr('update.errorTitle')}
                   </strong>
                   <span>
                     {updateStatus.status === 'ready'
-                      ? 'Descarga completada. Reinicia TikTato para aplicar los cambios.'
+                      ? tr('update.readyBody')
                       : updateStatus.status === 'available'
-                        ? 'Hay una actualización lista para descargar.'
+                        ? tr('update.availableBody')
                         : updateStatus.status === 'downloading'
-                          ? `Descargando actualización: ${Math.round(Number(updateStatus.percent || 0))}%`
+                          ? tr('update.downloadingBody', {
+                              percent: Math.round(Number(updateStatus.percent || 0))
+                            })
                           : updateStatus.status === 'error'
                             ? updateStatus.message
                             : ''}
@@ -1346,10 +1392,10 @@ export function App({ apiOverride }: AppProps = {}) {
                     onClick={() => void handleDownloadUpdate()}
                   >
                     {downloadingUpdate
-                      ? 'Descargando…'
+                      ? tr('update.downloadingBtn')
                       : updateStatus.status === 'error'
-                        ? 'Reintentar'
-                        : 'Descargar'}
+                        ? tr('update.retryBtn')
+                        : tr('update.downloadBtn')}
                   </button>
                 )}
                 {updateStatus.status === 'ready' && (
@@ -1359,14 +1405,14 @@ export function App({ apiOverride }: AppProps = {}) {
                     disabled={installingUpdate}
                     onClick={() => void handleInstallUpdate()}
                   >
-                    {installingUpdate ? 'Instalando…' : 'Reiniciar e instalar'}
+                    {installingUpdate ? tr('update.installingBtn') : tr('update.restartBtn')}
                   </button>
                 )}
                 <button
                   class="icon-btn"
                   type="button"
-                  title="Cerrar aviso"
-                  aria-label="Cerrar aviso de actualización"
+                  title={tr('update.closeTitle')}
+                  aria-label={tr('update.closeAria')}
                   onClick={() => setUpdateDismissed(true)}
                 >
                   <Icon name="close" />
@@ -1378,16 +1424,20 @@ export function App({ apiOverride }: AppProps = {}) {
           {!api ? (
             <section class="surface-box boot-state">
               <img class="boot-logo" src="assets/logo.png" alt="TikTato" />
-              <h2>TikTato debe abrirse desde la aplicación de escritorio</h2>
+              <h2>{tr('app.boot.noBridgeTitle')}</h2>
               <p>
-                No se detectó el puente de Electron (<code>window.tiktato</code>). Abre TikTato desde su acceso directo o con <code>npm start</code>.
+                {tr('app.boot.noBridgeBodyPrefix')}
+                <code>window.tiktato</code>
+                {tr('app.boot.noBridgeBodyMid')}
+                <code>npm start</code>
+                {tr('app.boot.noBridgeBodySuffix')}
               </p>
             </section>
           ) : loading || !state ? (
             <section class="surface-box boot-state">
               <img class="boot-logo" src="assets/logo.png" alt="TikTato" />
-              <h2>Cargando TikTato…</h2>
-              <p>Preparando configuración, sonidos y catálogo de regalos.</p>
+              <h2>{tr('app.boot.loadingTitle')}</h2>
+              <p>{tr('app.boot.loadingBody')}</p>
             </section>
           ) : (
             <>
@@ -1478,6 +1528,7 @@ export function App({ apiOverride }: AppProps = {}) {
             initialTab={settingsInitialTab}
             state={state}
             themePreference={themePref}
+            languagePreference={languagePref}
             fishKeyStatus={fishKeyStatus}
             updateStatus={updateStatus}
             focusFishKey={focusFishInSettings}
@@ -1487,6 +1538,7 @@ export function App({ apiOverride }: AppProps = {}) {
               setFocusFishInSettings(false);
             }}
             onThemeChange={handleThemeChange}
+            onLanguageChange={handleLanguageChange}
             onMasterVolumeChange={(vol) => void updateSettings({ masterVolume: vol })}
             onPlayInDashboardChange={(enabled) =>
               void updateSettings({ playInDashboard: enabled })
@@ -1503,7 +1555,7 @@ export function App({ apiOverride }: AppProps = {}) {
                 await api?.openDataFolder();
               } catch (err) {
                 showToast(
-                  err instanceof Error ? err.message : 'No se pudo abrir la carpeta de datos',
+                  err instanceof Error ? err.message : tr('conn.openDataFolderFailed'),
                   'error'
                 );
               }
@@ -1522,7 +1574,7 @@ export function App({ apiOverride }: AppProps = {}) {
               const targetUser = usernameDraft.trim() || state.username || '';
               if (!targetUser) {
                 selectTab('sounds');
-                showToast('Escribe tu usuario de TikTok en la barra superior para conectar.', 'error');
+                showToast(tr('conn.enterUsernameTop'), 'error');
                 return;
               }
               await handleConnect(targetUser, advanced);
@@ -1551,9 +1603,9 @@ export function App({ apiOverride }: AppProps = {}) {
 
       <ConfirmDialog
         open={Boolean(pendingConfirm)}
-        title={pendingConfirm?.title || 'Confirmar acción'}
+        title={pendingConfirm?.title || tr('common.confirmAction')}
         message={pendingConfirm?.message || ''}
-        acceptLabel={pendingConfirm?.acceptLabel || 'Confirmar'}
+        acceptLabel={pendingConfirm?.acceptLabel || tr('common.confirm')}
         destructive={pendingConfirm?.destructive !== false}
         onCancel={() => resolveConfirm(false)}
         onAccept={() => resolveConfirm(true)}
@@ -1568,6 +1620,7 @@ export function App({ apiOverride }: AppProps = {}) {
         }}
       />
     </div>
+    </I18nProvider>
   );
 }
 

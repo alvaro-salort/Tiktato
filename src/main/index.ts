@@ -45,8 +45,16 @@ import type {
   StudioBg,
   ThemePreference
 } from '../shared/types';
-import { resolveWhatsNew } from '../shared/changelog';
-import { BUILTIN_SOUNDS, clampNumber, isNightTime } from '../shared/utils';
+import {
+  getBuiltinSoundMeta,
+  normalizeLanguagePreference,
+  resolveLanguagePreference,
+  t,
+  toBcp47Locale,
+  type AppLocale
+} from '../shared/i18n';
+import { getReleaseNotes, resolveWhatsNew } from '../shared/changelog';
+import { clampNumber, isNightTime } from '../shared/utils';
 import {
   createEventPipeline,
   makeTestEvent,
@@ -54,10 +62,11 @@ import {
   type StreakResult
 } from './events';
 import {
-  DISCORD_DEFAULT_MESSAGE,
   DiscordError,
   connectDiscord,
   formatLiveMessage,
+  getDiscordDefaultMessage,
+  isBuiltinDiscordDefault,
   isValidWebhookUrl,
   liveUrl,
   redactWebhookUrl,
@@ -65,7 +74,12 @@ import {
   shouldNotify
 } from './discord';
 import { FishAudioService } from './fish-audio';
-import { getActiveCatalog, loadGiftsCatalog, refreshGiftsCatalog } from './gifts-catalog';
+import {
+  getActiveCatalog,
+  loadGiftsCatalog,
+  localizeCatalogForLanguage,
+  refreshGiftsCatalog
+} from './gifts-catalog';
 import { createLogger, type AppLogger } from './logger';
 import { OverlayServer } from './overlay-server';
 import {
@@ -138,6 +152,16 @@ let lastOverlayStudioBg: StudioBg = 'green';
 let config: AppConfig = createDefaultConfig();
 let jarState: JarState = createDefaultJarState();
 let pendingWhatsNew: ReleaseNotes | null = null;
+
+function activeLocale(): AppLocale {
+  let systemLocale = '';
+  try {
+    systemLocale = app.getLocale();
+  } catch {
+    systemLocale = '';
+  }
+  return resolveLanguagePreference(config.language, systemLocale);
+}
 let overlayServer: OverlayServer | null = null;
 let tiktok: TikTokService | null = null;
 let updaterApi: UpdaterApi | null = null;
@@ -274,9 +298,10 @@ function jarTestUrl(): string {
 }
 
 function resolveSound(soundId: string): PlayableSound {
+  const loc = activeLocale();
   if (String(soundId || '').startsWith('builtin:')) {
     const key = String(soundId).replace('builtin:', '');
-    const meta = BUILTIN_SOUNDS.find((item) => item.id === soundId);
+    const meta = getBuiltinSoundMeta(soundId, loc);
     return {
       id: soundId,
       name: meta?.name || key,
@@ -286,7 +311,12 @@ function resolveSound(soundId: string): PlayableSound {
   }
   const sound = config.sounds.find((item) => item.id === soundId);
   if (!sound) {
-    return { id: 'builtin:coin', name: 'Moneda', kind: 'builtin', key: 'coin' };
+    return {
+      id: 'builtin:coin',
+      name: getBuiltinSoundMeta('builtin:coin', loc)?.name || 'coin',
+      kind: 'builtin',
+      key: 'coin'
+    };
   }
   return {
     id: sound.id,
@@ -306,7 +336,8 @@ function updateOverlayConfig(): void {
     position: config.overlay.position,
     showGiftImage: config.overlay.showGiftImage,
     durationMs: config.overlay.durationMs,
-    masterVolume: Number(config.masterVolume ?? 0.8)
+    masterVolume: Number(config.masterVolume ?? 0.8),
+    language: activeLocale()
   });
   updateJarOverlay();
 }
@@ -314,9 +345,11 @@ function updateOverlayConfig(): void {
 // --- State projection ---
 
 function publicState({ includeGifts = true }: { includeGifts?: boolean } = {}): AppState {
+  const loc = activeLocale();
   const base = buildPublicConfig(config, jarState, {
     overlayUrl: overlayUrl(),
-    encryptionAvailable: isEncryptionAvailable()
+    encryptionAvailable: isEncryptionAvailable(),
+    resolvedLanguage: loc
   });
   const payload: AppState = {
     ...base,
@@ -328,7 +361,9 @@ function publicState({ includeGifts = true }: { includeGifts?: boolean } = {}): 
     jarUrl: jarUrl(),
     jarTestUrl: jarTestUrl(),
     sounds: config.sounds.map((sound) => ({ ...sound, url: soundUrl(sound) })),
-    status: tiktok ? tiktok.getStatus() : { state: 'disconnected', message: 'Sin conexión' },
+    status: tiktok
+      ? tiktok.getStatus()
+      : { state: 'disconnected', message: t(loc, 'tiktok.status.disconnected') },
     stats: {
       gifts: stats.gifts,
       coins: stats.coins,
@@ -342,7 +377,7 @@ function publicState({ includeGifts = true }: { includeGifts?: boolean } = {}): 
     whatsNew: pendingWhatsNew
   };
   if (includeGifts) {
-    payload.gifts = getActiveCatalog();
+    payload.gifts = localizeCatalogForLanguage(getActiveCatalog(), loc);
   }
   return payload;
 }
@@ -746,6 +781,34 @@ function applySettings(patch: SettingsPatch | null | undefined): void {
     config.theme = patch.theme;
   }
 
+  if (patch.language !== undefined) {
+    const prevLoc = activeLocale();
+    config.language = normalizeLanguagePreference(patch.language);
+    const nextLoc = activeLocale();
+    if (nextLoc !== prevLoc) {
+      if (isBuiltinDiscordDefault(config.discord.message)) {
+        config.discord.message = getDiscordDefaultMessage(nextLoc);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send(IPC_CHANNELS.ON_DISCORD_STATUS, discordStatus());
+        }
+      }
+      if (pendingWhatsNew) {
+        pendingWhatsNew = getReleaseNotes(pendingWhatsNew.version, nextLoc);
+      }
+      updateOverlayConfig();
+      const userDataDir = app.getPath('userData');
+      loadGiftsCatalog(userDataDir, { language: nextLoc });
+      overlayServer?.setGifts(localizeCatalogForLanguage(getActiveCatalog(), nextLoc));
+      refreshGiftsCatalog(userDataDir, { language: nextLoc })
+        .then(() => {
+          overlayServer?.setGifts(localizeCatalogForLanguage(getActiveCatalog(), activeLocale()));
+          stateVersions.rules += 1;
+          sendState();
+        })
+        .catch(() => {});
+    }
+  }
+
   if (typeof patch.sessionId === 'string' && patch.sessionId.trim()) {
     config.sessionIdEncrypted = encryptSecret(patch.sessionId.trim());
   }
@@ -824,7 +887,7 @@ async function loginTikTok(): Promise<LoginTikTokResult> {
     modal: false,
     show: false,
     autoHideMenuBar: true,
-    title: 'Iniciar sesión en TikTok',
+    title: t(activeLocale(), 'dialog.tiktokLoginTitle'),
     icon: appIconPath,
     webPreferences: {
       partition: TIKTOK_LOGIN_PARTITION,
@@ -1219,7 +1282,7 @@ function discordStatus(): DiscordStatus {
     channelName: d.channelName,
     message: d.message,
     mentionEveryone: d.mentionEveryone,
-    defaultMessage: DISCORD_DEFAULT_MESSAGE
+    defaultMessage: getDiscordDefaultMessage(activeLocale())
   };
 }
 
@@ -1251,7 +1314,7 @@ async function postDiscord(content: string): Promise<{ ok: boolean; error?: stri
   const result = await sendWebhook(webhookUrl, content, { mentionEveryone });
   if (result.gone) {
     markDiscordGone();
-    return { ok: false, error: 'El webhook de Discord ya no existe. Vuelve a conectar.' };
+    return { ok: false, error: t(activeLocale(), 'discord.err.gone') };
   }
   if (!result.ok) {
     logger.warn(`[discord] envío falló (${redactWebhookUrl(webhookUrl)}): ${result.error}`);
@@ -1264,7 +1327,8 @@ function discordMessage(): string {
   return formatLiveMessage(
     config.discord.message,
     { usuario: username, url: liveUrl(username) },
-    config.discord.mentionEveryone
+    config.discord.mentionEveryone,
+    activeLocale()
   );
 }
 
@@ -1302,10 +1366,14 @@ function registerDiscordIpc(
   handleIpc(IPC_CHANNELS.DISCORD_STATUS, () => discordStatus());
 
   handleIpc(IPC_CHANNELS.DISCORD_CONNECT, async () => {
-    if (discordConnecting) return discordResult(false, 'Ya hay una conexión en curso.');
+    const loc = activeLocale();
+    if (discordConnecting) return discordResult(false, t(loc, 'discord.err.alreadyConnecting'));
     discordConnecting = true;
     try {
-      const grant = await connectDiscord({ openExternal: (url) => shell.openExternal(url) });
+      const grant = await connectDiscord({
+        openExternal: (url) => shell.openExternal(url),
+        locale: loc
+      });
       config.discord = {
         ...config.discord,
         webhookUrl: grant.url,
@@ -1318,9 +1386,7 @@ function registerDiscordIpc(
       return discordResult(true);
     } catch (error) {
       const message =
-        error instanceof DiscordError
-          ? error.message
-          : 'No se pudo conectar con Discord. Inténtalo de nuevo.';
+        error instanceof DiscordError ? error.message : t(loc, 'discord.err.connectFailed');
       logger.warn(`[discord] conexión falló: ${error instanceof DiscordError ? error.code : 'error'}`);
       return discordResult(false, message);
     } finally {
@@ -1341,14 +1407,16 @@ function registerDiscordIpc(
   });
 
   handleIpc(IPC_CHANNELS.DISCORD_TEST, async () => {
-    if (!config.discord.webhookUrl) return discordResult(false, 'Conecta Discord primero.');
-    const sample = config.username || 'tu_usuario';
+    const loc = activeLocale();
+    if (!config.discord.webhookUrl) return discordResult(false, t(loc, 'discord.err.connectFirst'));
+    const sample = config.username || t(loc, 'discord.testSampleUser');
     const content = formatLiveMessage(
       config.discord.message,
       { usuario: sample, url: liveUrl(sample) },
-      false
+      false,
+      loc
     );
-    const result = await postDiscord(`🧪 Prueba: ${content}`);
+    const result = await postDiscord(t(loc, 'discord.testPrefix', { content }));
     return discordResult(result.ok, result.error);
   });
 
@@ -1357,7 +1425,9 @@ function registerDiscordIpc(
     if (typeof patch?.enabled === 'boolean') d.enabled = patch.enabled;
     if (typeof patch?.mentionEveryone === 'boolean') d.mentionEveryone = patch.mentionEveryone;
     if (typeof patch?.message === 'string') {
-      d.message = patch.message.trim() ? patch.message.slice(0, 1500) : DISCORD_DEFAULT_MESSAGE;
+      d.message = patch.message.trim()
+        ? patch.message.slice(0, 1500)
+        : getDiscordDefaultMessage(activeLocale());
     }
     saveDiscord();
     return discordResult(true);
@@ -1365,7 +1435,7 @@ function registerDiscordIpc(
 
   handleIpc(IPC_CHANNELS.DISCORD_SET_WEBHOOK, (_event, url?: string) => {
     if (!isValidWebhookUrl(url)) {
-      return discordResult(false, 'La URL debe ser https://discord.com/api/webhooks/…');
+      return discordResult(false, t(activeLocale(), 'discord.err.invalidWebhook'));
     }
     config.discord = {
       ...config.discord,
@@ -1420,11 +1490,15 @@ function registerIpc(): void {
 
   handleIpc(IPC_CHANNELS.SOUND_IMPORT, async () => {
     if (!mainWindow) return { canceled: true };
+    const loc = activeLocale();
     const result = await dialog.showOpenDialog(mainWindow, {
-      title: 'Añadir sonido',
+      title: t(loc, 'dialog.addSoundTitle'),
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'Audio', extensions: ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'webm'] }
+        {
+          name: t(loc, 'dialog.audioFilterName'),
+          extensions: ['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac', 'webm']
+        }
       ]
     });
     if (result.canceled || result.filePaths.length === 0) return { canceled: true };
@@ -1452,7 +1526,7 @@ function registerIpc(): void {
 
   handleIpc(IPC_CHANNELS.SOUND_DELETE, (_event, soundId?: string) => {
     const sound = config.sounds.find((item) => item.id === soundId);
-    if (!sound) return { ok: false, error: 'El sonido no existe.' };
+    if (!sound) return { ok: false, error: t(activeLocale(), 'sound.err.notFound') };
     try {
       deleteSoundFile(app.getPath('userData'), sound);
     } catch (error) {
@@ -1469,8 +1543,9 @@ function registerIpc(): void {
   });
 
   handleIpc(IPC_CHANNELS.GIFTS_REFRESH, async () => {
-    await refreshGiftsCatalog(app.getPath('userData'));
-    overlayServer?.setGifts(getActiveCatalog());
+    const loc = activeLocale();
+    await refreshGiftsCatalog(app.getPath('userData'), { language: loc });
+    overlayServer?.setGifts(localizeCatalogForLanguage(getActiveCatalog(), loc));
     stateVersions.rules += 1;
     sendState();
     return publicState();
@@ -1486,10 +1561,11 @@ function registerIpc(): void {
     await restartOverlayIfPortChanged(previousPort);
     sendState();
     if (!tiktok) {
+      const loc = activeLocale();
       return {
         ok: false,
-        error: 'Servicio de TikTok no disponible.',
-        status: { state: 'disconnected' as const, message: 'Sin conexión' }
+        error: t(loc, 'tiktok.err.unavailable'),
+        status: { state: 'disconnected' as const, message: t(loc, 'tiktok.status.disconnected') }
       };
     }
     try {
@@ -1678,12 +1754,12 @@ function registerIpc(): void {
   });
 
   handleIpc(IPC_CHANNELS.UPDATE_CHECK, () => {
-    if (!updaterApi) return { ok: false, error: 'Actualizador no disponible en este modo.' };
+    if (!updaterApi) return { ok: false, error: t(activeLocale(), 'update.unavailable') };
     return updaterApi.check();
   });
 
   handleIpc(IPC_CHANNELS.UPDATE_DOWNLOAD, () => {
-    if (!updaterApi) return { ok: false, error: 'Actualizador no disponible en este modo.' };
+    if (!updaterApi) return { ok: false, error: t(activeLocale(), 'update.unavailable') };
     return updaterApi.download();
   });
 
@@ -1723,7 +1799,7 @@ function registerIpc(): void {
 // --- TikTok wiring & startup ---
 
 function wireTikTok(): void {
-  tiktok = new TikTokService({ logger });
+  tiktok = new TikTokService({ logger, getLocale: activeLocale });
   let lastState: string = 'disconnected';
   tiktok.on('event', (event: NormalizedEvent) => {
     processEvent(event);
@@ -1754,23 +1830,29 @@ async function bootstrap(): Promise<void> {
 
   const hadConfigBeforeLoad = fs.existsSync(configPath(userDataDir));
   config = loadConfig(userDataDir);
+  const loc = activeLocale();
+  if (!hadConfigBeforeLoad) {
+    config.tts.voiceLanguage = toBcp47Locale(loc);
+    config.discord.message = getDiscordDefaultMessage(loc);
+  }
   const currentVersion = app.getVersion();
   pendingWhatsNew = resolveWhatsNew({
     previousSeenVersion: config.lastSeenVersion,
     currentVersion,
-    isExistingInstall: hadConfigBeforeLoad
+    isExistingInstall: hadConfigBeforeLoad,
+    locale: loc
   });
-  if (config.lastSeenVersion !== currentVersion) {
+  if (config.lastSeenVersion !== currentVersion || !hadConfigBeforeLoad) {
     config.lastSeenVersion = currentVersion;
     config = saveConfig(userDataDir, config);
   }
   jarState = loadJarState(userDataDir);
   fishAudio = new FishAudioService({ userDataDir, logger });
-  loadGiftsCatalog(userDataDir);
+  loadGiftsCatalog(userDataDir, { language: loc });
 
-  refreshGiftsCatalog(userDataDir)
+  refreshGiftsCatalog(userDataDir, { language: loc })
     .then(() => {
-      overlayServer?.setGifts(getActiveCatalog());
+      overlayServer?.setGifts(localizeCatalogForLanguage(getActiveCatalog(), activeLocale()));
       stateVersions.rules += 1;
       sendState();
     })
@@ -1786,7 +1868,7 @@ async function bootstrap(): Promise<void> {
   if (config.jar.autoOpenStudio) {
     openJarStudioWindow(lastJarStudioBg, { focus: false });
   }
-  updaterApi = setupAutoUpdater({ getMainWindow: () => mainWindow, logger });
+  updaterApi = setupAutoUpdater({ getMainWindow: () => mainWindow, logger, getLocale: activeLocale });
 
   if (config.autoConnect && config.username) {
     setTimeout(async () => {

@@ -1,16 +1,19 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { getLocalizedBuiltinSounds } from '../../shared/i18n';
 import type {
   AppState,
   JarConfig,
   JarGiftFilterType,
   JarRanksOption,
+  LanguagePreference,
   ReleaseNotes,
   SoundFile,
   ThemePreference,
   UpdateStatus
 } from '../../shared/types';
-import { BUILTIN_SOUNDS, clampNumber, formatBytes } from '../../shared/utils';
+import { clampNumber, formatBytes } from '../../shared/utils';
+import { useI18n } from '../lib/i18n-context';
 import { DiscordCard } from './DiscordCard';
 import { Icon } from './Icons';
 import { getFishKeyBadgeMeta, type FishKeyStatusState } from './TtsView';
@@ -43,6 +46,7 @@ function ModalDialog({
   footer,
   children
 }: ModalDialogProps) {
+  const { t } = useI18n();
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -95,8 +99,8 @@ function ModalDialog({
         <button
           class="icon-btn"
           type="button"
-          aria-label="Cerrar"
-          title="Cerrar"
+          aria-label={t('common.close')}
+          title={t('common.close')}
           onClick={onClose}
         >
           <Icon name="close" />
@@ -124,12 +128,14 @@ export interface SettingsDialogProps {
   initialTab?: 'general' | 'integrations';
   state: AppState;
   themePreference: ThemePreference;
+  languagePreference: LanguagePreference;
   fishKeyStatus: FishKeyStatusState;
   updateStatus: UpdateStatus;
   focusFishKey?: boolean;
   toast?: ToastNotice | null;
   onClose: () => void;
   onThemeChange: (pref: ThemePreference) => void;
+  onLanguageChange: (pref: LanguagePreference) => void;
   onMasterVolumeChange: (volume: number) => void;
   onPlayInDashboardChange: (enabled: boolean) => void;
   onToggleStreakRepeat: (enabled: boolean) => void;
@@ -145,12 +151,14 @@ export function SettingsDialog({
   initialTab = 'general',
   state,
   themePreference,
+  languagePreference,
   fishKeyStatus,
   updateStatus,
   focusFishKey = false,
   toast,
   onClose,
   onThemeChange,
+  onLanguageChange,
   onMasterVolumeChange,
   onPlayInDashboardChange,
   onToggleStreakRepeat,
@@ -160,6 +168,7 @@ export function SettingsDialog({
   onCheckUpdates,
   onOpenDataFolder
 }: SettingsDialogProps) {
+  const { locale, t } = useI18n();
   const [activeTab, setActiveTab] = useState<'general' | 'integrations'>(initialTab);
   const [volPct, setVolPct] = useState(Math.round((state.masterVolume ?? 0.8) * 100));
   const [fishKeyInput, setFishKeyInput] = useState('');
@@ -185,7 +194,7 @@ export function SettingsDialog({
 
   const hasFishApiKey = Boolean(state.hasFishApiKey);
   const encryptionAvailable = state.encryptionAvailable !== false;
-  const keyBadge = getFishKeyBadgeMeta(hasFishApiKey, fishKeyStatus);
+  const keyBadge = getFishKeyBadgeMeta(hasFishApiKey, fishKeyStatus, locale);
 
   const handleSaveKey = async () => {
     const raw = fishKeyInput.trim();
@@ -217,20 +226,20 @@ export function SettingsDialog({
 
   const updateLabel =
     checkingUpdate || updateStatus.status === 'checking'
-      ? 'Buscando…'
+      ? t('update.checking')
       : updateStatus.status === 'available'
-        ? `Versión ${updateStatus.version} disponible`
+        ? t('update.availableShort', { version: updateStatus.version })
         : updateStatus.status === 'ready'
-          ? `Versión ${updateStatus.version} lista`
+          ? t('update.readyShort', { version: updateStatus.version })
           : updateStatus.status === 'not-available'
-            ? 'TikTato está actualizado'
-            : 'Buscar actualizaciones';
+            ? t('update.upToDate')
+            : t('update.checkBtn');
 
   return (
     <ModalDialog
       open={open}
       onClose={onClose}
-      title="Ajustes"
+      title={t('settings.title')}
       titleId="settingsDialogTitle"
       variant="settings"
       toast={toast}
@@ -242,17 +251,17 @@ export function SettingsDialog({
             onClick={() => void onOpenDataFolder()}
           >
             <Icon name="folder" className="icon-sm" />
-            Carpeta de datos
+            {t('settings.dataFolder')}
           </button>
           <div class="modal-foot-right">
             <button class="btn btn-primary btn-sm" type="button" onClick={onClose}>
-              Cerrar
+              {t('common.close')}
             </button>
           </div>
         </>
       }
     >
-      <div class="segmented full" role="tablist" aria-label="Secciones de ajustes">
+      <div class="segmented full" role="tablist" aria-label={t('settings.tabsAria')}>
         <button
           type="button"
           class={`seg-btn ${activeTab === 'general' ? 'is-active' : ''}`}
@@ -260,7 +269,7 @@ export function SettingsDialog({
           aria-selected={activeTab === 'general'}
           onClick={() => setActiveTab('general')}
         >
-          General
+          {t('settings.tab.general')}
         </button>
         <button
           type="button"
@@ -269,35 +278,51 @@ export function SettingsDialog({
           aria-selected={activeTab === 'integrations'}
           onClick={() => setActiveTab('integrations')}
         >
-          Integraciones
+          {t('settings.tab.integrations')}
         </button>
       </div>
 
       {activeTab === 'general' ? (
         <>
           <div class="modal-section">
-            <span class="modal-section-title">Apariencia</span>
-            <label class="field">
-              <span class="field-label">Tema</span>
-              <select
-                id="themeSelect"
-                value={themePreference}
-                onChange={(e) => onThemeChange(e.currentTarget.value as ThemePreference)}
-              >
-                <option value="auto">Automático (oscuro de 20:00 a 07:00)</option>
-                <option value="light">Claro</option>
-                <option value="dark">Oscuro</option>
-              </select>
-            </label>
+            <span class="modal-section-title">{t('settings.appearance')}</span>
+            <div class="modal-grid-2">
+              <label class="field">
+                <span class="field-label">{t('settings.themeLabel')}</span>
+                <select
+                  id="themeSelect"
+                  value={themePreference}
+                  onChange={(e) => onThemeChange(e.currentTarget.value as ThemePreference)}
+                >
+                  <option value="auto">{t('settings.themeAuto')}</option>
+                  <option value="light">{t('settings.themeLight')}</option>
+                  <option value="dark">{t('settings.themeDark')}</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span class="field-label">{t('settings.languageLabel')}</span>
+                <select
+                  id="languageSelect"
+                  value={languagePreference}
+                  onChange={(e) => onLanguageChange(e.currentTarget.value as LanguagePreference)}
+                >
+                  <option value="auto">{t('settings.languageAuto')}</option>
+                  <option value="es">{t('settings.languageEs')}</option>
+                  <option value="en">{t('settings.languageEn')}</option>
+                  <option value="pt">{t('settings.languagePt')}</option>
+                </select>
+              </label>
+            </div>
           </div>
 
           <div class="modal-divider" />
 
           <div class="modal-section">
-            <span class="modal-section-title">Audio general</span>
+            <span class="modal-section-title">{t('settings.audioGeneral')}</span>
             <label class="field">
               <span class="field-label">
-                <span>Volumen maestro</span>
+                <span>{t('settings.masterVolume')}</span>
                 <strong>{volPct}%</strong>
               </span>
               <input
@@ -315,8 +340,8 @@ export function SettingsDialog({
             <div class="modal-list">
               <label class="setting-row">
                 <span class="setting-copy">
-                  <strong>Reproducir alertas en esta ventana</strong>
-                  <small>En OBS, desactívalo si el overlay ya reproduce audio.</small>
+                  <strong>{t('settings.playInDashboard')}</strong>
+                  <small>{t('settings.playInDashboardHint')}</small>
                 </span>
                 <span class="switch">
                   <input
@@ -331,8 +356,8 @@ export function SettingsDialog({
 
               <label class="setting-row">
                 <span class="setting-copy">
-                  <strong>Repetir sonido en cada combo</strong>
-                  <small>En rachas (ej. 10 rosas), suena en secuencia.</small>
+                  <strong>{t('settings.repeatStreak')}</strong>
+                  <small>{t('settings.repeatStreakHint')}</small>
                 </span>
                 <span class="switch">
                   <input
@@ -351,8 +376,10 @@ export function SettingsDialog({
 
           <div class="modal-section-row">
             <div>
-              <span class="modal-section-title">Actualizaciones</span>
-              <p class="field-hint">Versión instalada: v{state.appVersion || '2.2.0'}</p>
+              <span class="modal-section-title">{t('settings.updates')}</span>
+              <p class="field-hint">
+                {t('settings.installedVersion', { version: state.appVersion || '2.3.0' })}
+              </p>
             </div>
             <button
               class="btn btn-ghost btn-sm"
@@ -373,7 +400,7 @@ export function SettingsDialog({
 
           <div class="modal-section">
             <div class="modal-section-row">
-              <span class="modal-section-title">Fish Audio · API Key</span>
+              <span class="modal-section-title">{t('settings.fishKeyTitle')}</span>
               <span class={keyBadge.className} title={keyBadge.title}>
                 {keyBadge.text}
               </span>
@@ -382,12 +409,10 @@ export function SettingsDialog({
             {!encryptionAvailable ? (
               <div class="notice-warn">
                 <Icon name="shield" className="icon-sm" />
-                <span>
-                  El cifrado del sistema no está disponible. La API Key se guarda localmente sin cifrado del sistema operativo.
-                </span>
+                <span>{t('settings.fishNoEncryption')}</span>
               </div>
             ) : (
-              <p class="field-hint">Se guarda cifrada en este equipo.</p>
+              <p class="field-hint">{t('tts.fish.encryptedHint')}</p>
             )}
 
             <div class="fish-key-controls">
@@ -399,10 +424,10 @@ export function SettingsDialog({
                   autocomplete="off"
                   placeholder={
                     hasFishApiKey
-                      ? 'Pega otra clave para reemplazar…'
-                      : 'Pega tu API Key de Fish Audio…'
+                      ? t('tts.fish.apiKeyReplacePlaceholder')
+                      : t('tts.fish.apiKeyPlaceholder')
                   }
-                  aria-label="API Key de Fish Audio en Ajustes"
+                  aria-label={t('settings.fishKeyAria')}
                   value={fishKeyInput}
                   onInput={(e) => setFishKeyInput(e.currentTarget.value)}
                   onKeyDown={(e) => {
@@ -415,8 +440,8 @@ export function SettingsDialog({
                 <button
                   class="icon-btn"
                   type="button"
-                  title={showKey ? 'Ocultar API Key' : 'Mostrar API Key'}
-                  aria-label={showKey ? 'Ocultar API Key' : 'Mostrar API Key'}
+                  title={showKey ? t('tts.fish.hideKey') : t('tts.fish.showKey')}
+                  aria-label={showKey ? t('tts.fish.hideKey') : t('tts.fish.showKey')}
                   onClick={() => setShowKey((prev) => !prev)}
                 >
                   <Icon name="eye" className="icon-sm" />
@@ -428,7 +453,7 @@ export function SettingsDialog({
                 disabled={!fishKeyInput.trim()}
                 onClick={() => void handleSaveKey()}
               >
-                Guardar
+                {t('common.save')}
               </button>
               <button
                 class="btn btn-secondary btn-sm"
@@ -436,7 +461,7 @@ export function SettingsDialog({
                 disabled={!fishKeyInput.trim() && !hasFishApiKey}
                 onClick={() => void handleTestKey()}
               >
-                Probar
+                {t('common.test')}
               </button>
               {hasFishApiKey && (
                 <button
@@ -444,7 +469,7 @@ export function SettingsDialog({
                   type="button"
                   onClick={() => void onDeleteFishKey()}
                 >
-                  Eliminar
+                  {t('common.delete')}
                 </button>
               )}
             </div>
@@ -482,6 +507,7 @@ export function HelpConnectDialog({
   onAutoConnectChange,
   onConnectWithAdvanced
 }: HelpConnectDialogProps) {
+  const { t } = useI18n();
   const [sessionId, setSessionId] = useState('');
   const [ttTargetIdc, setTtTargetIdc] = useState('');
   const [roomId, setRoomId] = useState('');
@@ -489,9 +515,9 @@ export function HelpConnectDialog({
   const encryptionAvailable = state.encryptionAvailable !== false;
   const sessionText = state.hasSession
     ? encryptionAvailable
-      ? 'Sesión guardada cifrada'
-      : 'Sesión guardada (sin cifrado)'
-    : 'Sin sesión guardada';
+      ? t('help.sessionEncrypted')
+      : t('help.sessionLocal')
+    : t('help.sessionNone');
 
   const handleConnectNow = async () => {
     const payload = {
@@ -508,27 +534,25 @@ export function HelpConnectDialog({
     <ModalDialog
       open={open}
       onClose={onClose}
-      title="Ayuda y conexión"
+      title={t('help.title')}
       titleId="helpDialogTitle"
       toast={toast}
       footer={
         <div class="modal-foot-right">
           <button class="btn btn-ghost btn-sm" type="button" onClick={onClose}>
-            Cerrar
+            {t('common.close')}
           </button>
           <button
             class="btn btn-primary btn-sm"
             type="button"
             onClick={() => void handleConnectNow()}
           >
-            Conectar ahora
+            {t('help.connectNow')}
           </button>
         </div>
       }
     >
-      <p class="dialog-text">
-        La conexión anónima funciona para cualquier LIVE público. Para salas restringidas, inicia sesión con QR o introduce tu Room ID.
-      </p>
+      <p class="dialog-text">{t('help.intro')}</p>
 
       <div class="inline-row">
         <button
@@ -536,7 +560,7 @@ export function HelpConnectDialog({
           type="button"
           onClick={() => void onLoginTikTok()}
         >
-          Iniciar sesión con TikTok (QR)
+          {t('help.loginQr')}
         </button>
         <span class={`status-tag ${state.hasSession ? 'is-ok' : ''}`}>{sessionText}</span>
       </div>
@@ -544,14 +568,12 @@ export function HelpConnectDialog({
       {!encryptionAvailable && (
         <div class="notice-warn">
           <Icon name="shield" className="icon-sm" />
-          <span>
-            El cifrado del sistema no está disponible; las cookies de sesión se guardan localmente sin cifrado del sistema operativo.
-          </span>
+          <span>{t('help.noEncryption')}</span>
         </div>
       )}
 
       <details class="advanced-details">
-        <summary>Opciones manuales (sessionid / Room ID)</summary>
+        <summary>{t('help.manualSummary')}</summary>
         <div class="details-body">
           <label class="field">
             <span class="field-label">sessionid</span>
@@ -559,7 +581,7 @@ export function HelpConnectDialog({
               id="sessionId"
               type="password"
               autocomplete="off"
-              placeholder={encryptionAvailable ? 'Se guarda cifrada' : 'Se guarda localmente'}
+              placeholder={encryptionAvailable ? t('help.saveEncrypted') : t('help.saveLocal')}
               value={sessionId}
               onInput={(e) => setSessionId(e.currentTarget.value)}
             />
@@ -570,18 +592,18 @@ export function HelpConnectDialog({
               id="ttTargetIdc"
               type="text"
               autocomplete="off"
-              placeholder="ej. useast1a"
+              placeholder={t('help.idcPlaceholder')}
               value={ttTargetIdc}
               onInput={(e) => setTtTargetIdc(e.currentTarget.value)}
             />
           </label>
           <label class="field">
-            <span class="field-label">Room ID manual</span>
+            <span class="field-label">{t('help.manualRoomId')}</span>
             <input
               id="roomId"
               type="text"
               autocomplete="off"
-              placeholder="Ej. 7703967199593630471"
+              placeholder={t('help.roomIdPlaceholder')}
               value={roomId}
               onInput={(e) => setRoomId(e.currentTarget.value)}
             />
@@ -592,7 +614,7 @@ export function HelpConnectDialog({
               type="button"
               onClick={() => void onClearSession()}
             >
-              Borrar sesión
+              {t('conn.clearSessionAccept')}
             </button>
           </div>
         </div>
@@ -601,7 +623,7 @@ export function HelpConnectDialog({
       <div class="modal-list">
         <label class="setting-row">
           <span class="setting-copy">
-            <strong>Conectar automáticamente al abrir TikTato</strong>
+            <strong>{t('help.autoConnect')}</strong>
           </span>
           <span class="switch">
             <input
@@ -613,6 +635,22 @@ export function HelpConnectDialog({
             <span />
           </span>
         </label>
+      </div>
+
+      <div class="modal-divider" />
+
+      <div class="modal-section-row">
+        <span class="field-hint">{t('help.githubLabel')}</span>
+        <a
+          class="fish-ext-link"
+          href="https://github.com/alvaro-salort/Tiktato"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <Icon name="star" className="icon-sm" />
+          {t('help.githubLink')}
+          <Icon name="external" className="icon-sm" />
+        </a>
       </div>
     </ModalDialog>
   );
@@ -639,11 +677,13 @@ export function SoundsLibraryDialog({
   onImportSound,
   onDeleteSound
 }: SoundsLibraryDialogProps) {
+  const { locale, t } = useI18n();
+  const builtins = getLocalizedBuiltinSounds(locale);
   return (
     <ModalDialog
       open={open}
       onClose={onClose}
-      title="Biblioteca de sonidos"
+      title={t('lib.title')}
       titleId="soundsDialogTitle"
       variant="wide"
       toast={toast}
@@ -655,20 +695,20 @@ export function SoundsLibraryDialog({
             onClick={() => void onImportSound()}
           >
             <Icon name="upload" className="icon-sm" />
-            Subir audio
+            {t('sounds.uploadAudio')}
           </button>
           <div class="modal-foot-right">
             <button class="btn btn-primary btn-sm" type="button" onClick={onClose}>
-              Cerrar
+              {t('common.close')}
             </button>
           </div>
         </>
       }
     >
       <div class="modal-section">
-        <span class="modal-section-title">Sonidos incluidos</span>
+        <span class="modal-section-title">{t('lib.builtinTitle')}</span>
         <div class="sound-lib-grid">
-          {BUILTIN_SOUNDS.map((sound) => (
+          {builtins.map((sound) => (
             <button
               key={sound.id}
               class="sound-lib-item"
@@ -688,11 +728,9 @@ export function SoundsLibraryDialog({
       </div>
 
       <div class="modal-section">
-        <span class="modal-section-title">Tus archivos de sonido</span>
+        <span class="modal-section-title">{t('lib.customTitle')}</span>
         {sounds.length === 0 ? (
-          <div class="fish-voices-status">
-            Sube archivos MP3, WAV, OGG, M4A, AAC o FLAC (máximo 30 MB por archivo).
-          </div>
+          <div class="fish-voices-status">{t('lib.emptyHint')}</div>
         ) : (
           <div class="custom-sounds-list">
             {sounds.map((sound) => (
@@ -707,8 +745,8 @@ export function SoundsLibraryDialog({
                 <button
                   class="icon-btn"
                   type="button"
-                  title={`Reproducir ${sound.name}`}
-                  aria-label={`Reproducir ${sound.name}`}
+                  title={t('lib.playAria', { name: sound.name })}
+                  aria-label={t('lib.playAria', { name: sound.name })}
                   onClick={() => void onPreviewSound(sound.id, 1)}
                 >
                   <Icon name="play" className="icon-sm" />
@@ -716,8 +754,8 @@ export function SoundsLibraryDialog({
                 <button
                   class="icon-btn icon-btn-danger"
                   type="button"
-                  title={`Eliminar ${sound.name}`}
-                  aria-label={`Eliminar ${sound.name}`}
+                  title={t('lib.deleteAria', { name: sound.name })}
+                  aria-label={t('lib.deleteAria', { name: sound.name })}
                   onClick={() => void onDeleteSound(sound)}
                 >
                   <Icon name="trash" className="icon-sm" />
@@ -748,6 +786,7 @@ export function JarSettingsDialog({
   onClose,
   onUpdateJar
 }: JarSettingsDialogProps) {
+  const { t } = useI18n();
   const [selectedGiftsDraft, setSelectedGiftsDraft] = useState(
     (jar.selectedGifts || []).join(', ')
   );
@@ -760,23 +799,23 @@ export function JarSettingsDialog({
     <ModalDialog
       open={open}
       onClose={onClose}
-      title="Personalizar frasco"
+      title={t('jarSettings.title')}
       titleId="jarDialogTitle"
       variant="wide"
       toast={toast}
       footer={
         <div class="modal-foot-right">
           <button class="btn btn-primary btn-sm" type="button" onClick={onClose}>
-            Cerrar
+            {t('common.close')}
           </button>
         </div>
       }
     >
       <div class="modal-section">
-        <span class="modal-section-title">Dimensiones y posición</span>
+        <span class="modal-section-title">{t('jarSettings.dimensions')}</span>
         <div class="modal-grid-2">
           <label class="field">
-            <span class="field-label">Escala general</span>
+            <span class="field-label">{t('jarSettings.scale')}</span>
             <input
               type="number"
               min={0.2}
@@ -790,7 +829,7 @@ export function JarSettingsDialog({
           </label>
 
           <label class="field">
-            <span class="field-label">Escala de regalos</span>
+            <span class="field-label">{t('jarSettings.giftScale')}</span>
             <input
               type="number"
               min={0.2}
@@ -804,7 +843,7 @@ export function JarSettingsDialog({
           </label>
 
           <label class="field">
-            <span class="field-label">Desplazamiento X (px)</span>
+            <span class="field-label">{t('jarSettings.xOffset')}</span>
             <input
               type="number"
               step={5}
@@ -816,7 +855,7 @@ export function JarSettingsDialog({
           </label>
 
           <label class="field">
-            <span class="field-label">Desplazamiento Y (px)</span>
+            <span class="field-label">{t('jarSettings.yOffset')}</span>
             <input
               type="number"
               step={5}
@@ -830,39 +869,39 @@ export function JarSettingsDialog({
       </div>
 
       <div class="modal-section">
-        <span class="modal-section-title">Filtro, ranking y color</span>
+        <span class="modal-section-title">{t('jarSettings.filtersTitle')}</span>
         <div class="modal-grid-2">
           <label class="field">
-            <span class="field-label">Aceptación de regalos</span>
+            <span class="field-label">{t('jarSettings.giftType')}</span>
             <select
               value={jar.giftType || 'allGifts'}
               onChange={(e) =>
                 void onUpdateJar({ giftType: e.currentTarget.value as JarGiftFilterType })
               }
             >
-              <option value="allGifts">Todos los regalos</option>
-              <option value="minimumValue">Solo con valor mínimo</option>
-              <option value="selectedGifts">Solo regalos específicos</option>
+              <option value="allGifts">{t('jarSettings.allGifts')}</option>
+              <option value="minimumValue">{t('jarSettings.minimumValue')}</option>
+              <option value="selectedGifts">{t('jarSettings.selectedGifts')}</option>
             </select>
           </label>
 
           <label class="field">
-            <span class="field-label">Puestos en ranking</span>
+            <span class="field-label">{t('jarSettings.ranks')}</span>
             <select
               value={jar.numberOfRanks || 'top5'}
               onChange={(e) =>
                 void onUpdateJar({ numberOfRanks: e.currentTarget.value as JarRanksOption })
               }
             >
-              <option value="top3">Top 3</option>
-              <option value="top5">Top 5</option>
-              <option value="top10">Top 10</option>
+              <option value="top3">{t('jarSettings.top3')}</option>
+              <option value="top5">{t('jarSettings.top5')}</option>
+              <option value="top10">{t('jarSettings.top10')}</option>
             </select>
           </label>
 
           {jar.giftType === 'minimumValue' && (
             <label class="field">
-              <span class="field-label">Valor mínimo (monedas)</span>
+              <span class="field-label">{t('jarSettings.minValueCoins')}</span>
               <input
                 type="number"
                 min={1}
@@ -878,7 +917,7 @@ export function JarSettingsDialog({
           )}
 
           <label class="field">
-            <span class="field-label">Rotación ranking (seg)</span>
+            <span class="field-label">{t('jarSettings.leaderboardDuration')}</span>
             <input
               type="number"
               min={2}
@@ -894,7 +933,7 @@ export function JarSettingsDialog({
           </label>
 
           <label class="field">
-            <span class="field-label">Duración alerta (seg)</span>
+            <span class="field-label">{t('jarSettings.alertDuration')}</span>
             <input
               type="number"
               min={2}
@@ -910,12 +949,12 @@ export function JarSettingsDialog({
           </label>
 
           <label class="field">
-            <span class="field-label">Color de acento</span>
+            <span class="field-label">{t('overlay.accentColor')}</span>
             <div class="color-row">
               <input
                 type="color"
                 value={jar.accent || '#e83e5f'}
-                aria-label="Color de acento del frasco"
+                aria-label={t('jarSettings.accentAria')}
                 onChange={(e) => void onUpdateJar({ accent: e.currentTarget.value })}
               />
               <span class="color-hex mono">{(jar.accent || '#e83e5f').toUpperCase()}</span>
@@ -925,10 +964,10 @@ export function JarSettingsDialog({
 
         {jar.giftType === 'selectedGifts' && (
           <label class="field">
-            <span class="field-label">Regalos permitidos (nombres o IDs separados por comas)</span>
+            <span class="field-label">{t('jarSettings.selectedGiftsLabel')}</span>
             <input
               type="text"
-              placeholder="Ej: Rosa, Galaxia, 5655"
+              placeholder={t('jarSettings.selectedGiftsPlaceholder')}
               value={selectedGiftsDraft}
               onInput={(e) => setSelectedGiftsDraft(e.currentTarget.value)}
               onBlur={() => {
@@ -946,7 +985,7 @@ export function JarSettingsDialog({
       <div class="modal-list">
         <label class="setting-row">
           <span class="setting-copy">
-            <strong>Mostrar contador acumulado de monedas</strong>
+            <strong>{t('jarSettings.showTotalCoins')}</strong>
           </span>
           <span class="switch">
             <input
@@ -960,7 +999,7 @@ export function JarSettingsDialog({
 
         <label class="setting-row">
           <span class="setting-copy">
-            <strong>Mostrar ranking rotativo de donantes</strong>
+            <strong>{t('jarSettings.displayLeaderboard')}</strong>
           </span>
           <span class="switch">
             <input
@@ -974,7 +1013,7 @@ export function JarSettingsDialog({
 
         <label class="setting-row">
           <span class="setting-copy">
-            <strong>Mostrar burbuja de alerta emergente</strong>
+            <strong>{t('jarSettings.displayAlert')}</strong>
           </span>
           <span class="switch">
             <input
@@ -988,7 +1027,7 @@ export function JarSettingsDialog({
 
         <label class="setting-row">
           <span class="setting-copy">
-            <strong>Mostrar medallas de posición</strong>
+            <strong>{t('jarSettings.displayRankBadges')}</strong>
           </span>
           <span class="switch">
             <input
@@ -1020,11 +1059,12 @@ export function ConfirmDialog({
   open,
   title,
   message,
-  acceptLabel = 'Confirmar',
+  acceptLabel,
   destructive = true,
   onCancel,
   onAccept
 }: ConfirmDialogProps) {
+  const { t } = useI18n();
   const cancelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
@@ -1043,14 +1083,14 @@ export function ConfirmDialog({
       footer={
         <div class="modal-foot-right">
           <button ref={cancelRef} class="btn btn-ghost btn-sm" type="button" onClick={onCancel}>
-            Cancelar
+            {t('common.cancel')}
           </button>
           <button
             class={`btn btn-sm ${destructive ? 'btn-danger-solid' : 'btn-primary'}`}
             type="button"
             onClick={onAccept}
           >
-            {acceptLabel}
+            {acceptLabel || t('common.confirm')}
           </button>
         </div>
       }

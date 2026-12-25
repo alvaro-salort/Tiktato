@@ -1,3 +1,4 @@
+import { toBcp47Locale, type AppLocale } from './i18n';
 import type { BuiltinSoundId, BuiltinSoundMeta, EventType } from './types';
 
 export const EVENT_TYPES: readonly EventType[] = [
@@ -45,8 +46,8 @@ export function clampNumber(value: unknown, fallback: number, min: number, max: 
   return Math.min(max, Math.max(min, num));
 }
 
-export function formatNumber(value: unknown): string {
-  return new Intl.NumberFormat('es-ES').format(Number(value) || 0);
+export function formatNumber(value: unknown, locale: AppLocale | string = 'es-ES'): string {
+  return new Intl.NumberFormat(toBcp47Locale(locale)).format(Number(value) || 0);
 }
 
 export function formatBytes(bytes: unknown): string {
@@ -109,7 +110,7 @@ export function stripCoinSuffix(value: unknown): string {
 
 export function stripTestSuffix(value: unknown): string {
   return stripCoinSuffix(value)
-    .replace(/\s*(?:de\s+)?prueba\s*$/i, '')
-    .replace(/^test\s+/i, '')
-    .replace(/\s+test\s*$/i, '');
+    .replace(/\s*(?:de\s+)?(?:prueba|teste)\s*$/i, '')
+    .replace(/^(?:test|teste)\s+/i, '')
+    .replace(/\s+(?:test|teste)\s*$/i, '');
 }

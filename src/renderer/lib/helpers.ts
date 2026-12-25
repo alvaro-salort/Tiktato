@@ -1,3 +1,4 @@
+import { getBuiltinSoundMeta, t, type AppLocale } from '../../shared/i18n';
 import type {
   AlertRule,
   AppState,
@@ -25,6 +26,7 @@ import {
 export const THEME_STORAGE_KEY = 'tiktato.theme';
 export const TAB_STORAGE_KEY = 'tiktato.tab';
 export const PLATFORM_STORAGE_KEY = 'tiktato.platform';
+export const LANG_STORAGE_KEY = 'tiktato.lang';
 export const MAX_FISH_FAVORITES = 100;
 
 export type BroadcastPlatform = 'studio' | 'obs';
@@ -146,25 +148,93 @@ export function safeRendererImageUrl(url: unknown): string {
   }
 }
 
+export function getEventLabels(locale: AppLocale = 'es'): Readonly<Record<EventType, string>> {
+  return {
+    gift: t(locale, 'event.gift'),
+    follow: t(locale, 'event.follow'),
+    share: t(locale, 'event.share'),
+    like: t(locale, 'event.like'),
+    chat: t(locale, 'event.chat'),
+    subscribe: t(locale, 'event.subscribe'),
+    join: t(locale, 'event.join')
+  };
+}
+
+export function getQuickRules(locale: AppLocale = 'es'): readonly QuickRuleTemplate[] {
+  return [
+    {
+      type: 'gift',
+      label: t(locale, 'sounds.quick.gift.label'),
+      description: t(locale, 'sounds.quick.gift.desc'),
+      icon: 'gift',
+      soundId: 'builtin:coin'
+    },
+    {
+      type: 'follow',
+      label: t(locale, 'sounds.quick.follow.label'),
+      description: t(locale, 'sounds.quick.follow.desc'),
+      icon: 'follow',
+      soundId: 'builtin:chime'
+    },
+    {
+      type: 'share',
+      label: t(locale, 'sounds.quick.share.label'),
+      description: t(locale, 'sounds.quick.share.desc'),
+      icon: 'share',
+      soundId: 'builtin:pop'
+    }
+  ];
+}
+
+export function getFishCategoryTabs(
+  locale: AppLocale = 'es'
+): readonly { id: FishCategory; label: string }[] {
+  return [
+    { id: 'all', label: t(locale, 'tts.fish.cat.all') },
+    { id: 'favorites', label: t(locale, 'tts.fish.cat.favorites') },
+    { id: 'everyday', label: t(locale, 'tts.fish.cat.everyday') },
+    { id: 'characters', label: t(locale, 'tts.fish.cat.characters') },
+    { id: 'celebrities', label: t(locale, 'tts.fish.cat.celebrities') },
+    { id: 'accents', label: t(locale, 'tts.fish.cat.accents') },
+    { id: 'singing', label: t(locale, 'tts.fish.cat.singing') },
+    { id: 'self', label: t(locale, 'tts.fish.cat.self') }
+  ];
+}
+
+export function getFishCategoryLabels(locale: AppLocale = 'es'): Readonly<Record<string, string>> {
+  return {
+    all: t(locale, 'tts.fish.cat.all'),
+    favorites: t(locale, 'tts.fish.cat.favoritesSingular'),
+    everyday: t(locale, 'tts.fish.cat.everydaySingular'),
+    characters: t(locale, 'tts.fish.cat.charactersSingular'),
+    celebrities: t(locale, 'tts.fish.cat.celebritiesSingular'),
+    accents: t(locale, 'tts.fish.cat.accentsSingular'),
+    singing: t(locale, 'tts.fish.cat.singing'),
+    self: t(locale, 'tts.fish.cat.selfSingular')
+  };
+}
+
 export function getSoundDisplayName(
   soundId: string | undefined,
-  customSounds: readonly SoundFile[] = []
+  customSounds: readonly SoundFile[] = [],
+  locale: AppLocale = 'es'
 ): string {
-  if (!soundId) return 'Sin sonido';
+  if (!soundId) return t(locale, 'common.noSound');
   if (soundId.startsWith('builtin:')) {
-    const builtin = BUILTIN_SOUNDS.find((sound) => sound.id === soundId);
+    const builtin = getBuiltinSoundMeta(soundId, locale);
     return builtin ? builtin.name : soundId.replace('builtin:', '');
   }
-  return customSounds.find((sound) => sound.id === soundId)?.name || 'Archivo eliminado';
+  return customSounds.find((sound) => sound.id === soundId)?.name || t(locale, 'common.deletedFile');
 }
 
 export function resolveClientSound(
   soundId: string | undefined,
-  customSounds: readonly SoundFile[] = []
+  customSounds: readonly SoundFile[] = [],
+  locale: AppLocale = 'es'
 ): PlayableSound | null {
   const id = String(soundId || 'builtin:coin');
   if (id.startsWith('builtin:')) {
-    const builtin = BUILTIN_SOUNDS.find((item) => item.id === id);
+    const builtin = getBuiltinSoundMeta(id, locale) || BUILTIN_SOUNDS.find((item) => item.id === id);
     return {
       id,
       name: builtin ? builtin.name : id.replace('builtin:', ''),
@@ -202,10 +272,13 @@ export function findCatalogGift(
     gifts.find((item) => {
       const es = stripCoinSuffix(item.name);
       const en = stripCoinSuffix(item.nameEn);
+      const pt = stripCoinSuffix(item.namePt || '');
       return (
         es === normalized ||
         en === normalized ||
-        (Boolean(testStripped) && (es === testStripped || en === testStripped))
+        (Boolean(pt) && pt === normalized) ||
+        (Boolean(testStripped) &&
+          (es === testStripped || en === testStripped || (Boolean(pt) && pt === testStripped)))
       );
     }) || null
   );
@@ -250,9 +323,14 @@ export function findRuleForCatalogGift(
     if (byId) return byId;
   }
   const targets = new Set(
-    [stripCoinSuffix(gift.name), stripCoinSuffix(gift.nameEn), stripTestSuffix(gift.name)].filter(
-      Boolean
-    )
+    [
+      stripCoinSuffix(gift.name),
+      stripCoinSuffix(gift.nameEn),
+      stripCoinSuffix(gift.namePt || ''),
+      stripTestSuffix(gift.name),
+      stripTestSuffix(gift.nameEn),
+      stripTestSuffix(gift.namePt || '')
+    ].filter(Boolean)
   );
   if (targets.size === 0) return null;
   return (
@@ -458,7 +536,10 @@ export interface ConnectionUiState {
   message: string;
 }
 
-export function deriveConnectionUiState(status?: TikTokStatus | null): ConnectionUiState {
+export function deriveConnectionUiState(
+  status?: TikTokStatus | null,
+  locale: AppLocale = 'es'
+): ConnectionUiState {
   const rawState = status?.state || 'disconnected';
   const rawMessage = status?.message || '';
   const isConnected = rawState === 'connected';
@@ -466,21 +547,21 @@ export function deriveConnectionUiState(status?: TikTokStatus | null): Connectio
     !isConnected &&
     (rawState === 'reconnecting' ||
       Boolean(status?.reconnecting) ||
-      rawMessage.includes('reintentando en'));
+      /reintentando en|retrying in|tentando novamente em/i.test(rawMessage));
   const isConnecting = rawState === 'connecting' || isReconnecting;
   const isError = rawState === 'error' && !isReconnecting;
 
   let kind: ConnectionUiState['kind'] = 'disconnected';
-  let label = 'Desconectado';
+  let label = t(locale, 'conn.disconnected');
   if (isConnected) {
     kind = 'connected';
-    label = 'Conectado';
+    label = t(locale, 'conn.connected');
   } else if (isConnecting) {
     kind = 'connecting';
-    label = isReconnecting ? 'Buscando…' : 'Conectando…';
+    label = isReconnecting ? t(locale, 'conn.reconnecting') : t(locale, 'conn.connecting');
   } else if (isError) {
     kind = 'error';
-    label = 'Error';
+    label = t(locale, 'conn.error');
   }
 
   return {

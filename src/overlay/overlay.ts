@@ -1,7 +1,9 @@
 import { SoundEngine } from '../shared/audio-engine';
+import { getBuiltinSoundMeta, normalizeLanguagePreference, resolveLanguagePreference, t } from '../shared/i18n';
 import type {} from '../shared/ipc';
 import type {
   AlertPayload,
+  AppLocale,
   EventType,
   OverlayRuntimeConfig,
   OverlayWsMessage,
@@ -13,6 +15,10 @@ const params = new URLSearchParams(location.search);
 const token = params.get('token') || '';
 const isStudioMode = params.get('studio') === '1';
 const initialBg = params.get('bg') || '';
+const urlLang = params.get('lang');
+let currentLocale: AppLocale = urlLang
+  ? resolveLanguagePreference(normalizeLanguagePreference(urlLang))
+  : 'es';
 
 const audio = new SoundEngine();
 const queue: AlertPayload[] = [];
@@ -28,18 +34,57 @@ let config: OverlayRuntimeConfig = {
   position: 'bottom',
   showGiftImage: true,
   durationMs: 5000,
-  masterVolume: 0.8
+  masterVolume: 0.8,
+  language: currentLocale
 };
 
-const LABELS: Record<EventType, string> = {
-  gift: 'REGALO',
-  follow: 'NUEVO FOLLOW',
-  share: 'COMPARTIDO',
-  like: 'LIKES',
-  subscribe: 'SUSCRIPCIÓN',
-  join: 'ENTRÓ AL LIVE',
-  chat: 'CHAT'
-};
+function getEventLabels(locale: AppLocale): Record<EventType, string> {
+  return {
+    gift: t(locale, 'ov.label.gift'),
+    follow: t(locale, 'ov.label.follow'),
+    share: t(locale, 'ov.label.share'),
+    like: t(locale, 'ov.label.like'),
+    subscribe: t(locale, 'ov.label.subscribe'),
+    join: t(locale, 'ov.label.join'),
+    chat: t(locale, 'ov.label.chat')
+  };
+}
+
+let LABELS: Record<EventType, string> = getEventLabels(currentLocale);
+
+function applyOverlayLocale(locale: AppLocale): void {
+  currentLocale = locale;
+  LABELS = getEventLabels(locale);
+  document.documentElement.lang = locale;
+
+  const dragEl = document.querySelector<HTMLElement>('.studio-hud-drag');
+  if (dragEl) dragEl.title = t(locale, 'ov.hud.dragTitle');
+
+  const bgBtns: Array<[string, Parameters<typeof t>[1], Parameters<typeof t>[1]]> = [
+    ['green', 'ov.hud.green', 'ov.hud.greenTitle'],
+    ['blue', 'ov.hud.blue', 'ov.hud.blueTitle'],
+    ['magenta', 'ov.hud.magenta', 'ov.hud.magentaTitle'],
+    ['dark', 'ov.hud.dark', 'ov.hud.darkTitle'],
+    ['transparent', 'ov.hud.transparent', 'ov.hud.transparentTitle']
+  ];
+  for (const [bg, labelKey, titleKey] of bgBtns) {
+    const btn = document.querySelector<HTMLElement>(`[data-bg="${bg}"]`);
+    if (btn) {
+      btn.textContent = t(locale, labelKey);
+      btn.title = t(locale, titleKey);
+    }
+  }
+  const testBtn = document.querySelector<HTMLElement>('#btnStudioTestAlert');
+  if (testBtn) {
+    testBtn.textContent = t(locale, 'ov.hud.testAlert');
+    testBtn.title = t(locale, 'ov.hud.testAlertTitle');
+  }
+  const closeBtn = document.querySelector<HTMLElement>('#btnStudioClose');
+  if (closeBtn) {
+    closeBtn.textContent = t(locale, 'ov.hud.close');
+    closeBtn.title = t(locale, 'ov.hud.closeTitle');
+  }
+}
 
 const VALID_STUDIO_BGS: readonly StudioBg[] = ['green', 'blue', 'magenta', 'dark', 'transparent'];
 const CHROMA_CLASSES = ['studio-bg-green', 'studio-bg-blue', 'studio-bg-magenta', 'studio-bg-dark'];
@@ -90,15 +135,18 @@ function closeStudioWindow(): void {
 }
 
 function createSampleAlert(seed = 0): AlertPayload {
+  const coinName = getBuiltinSoundMeta('builtin:coin', currentLocale)?.name || 'Coin';
+  const sparkleName = getBuiltinSoundMeta('builtin:sparkle', currentLocale)?.name || 'Sparkle';
+  const chimeName = getBuiltinSoundMeta('builtin:chime', currentLocale)?.name || 'Chime';
   const samples: AlertPayload[] = [
     {
       id: `preview-gift-${Date.now()}`,
       type: 'gift',
       username: 'tiktato_fan',
-      displayName: 'Vista previa',
+      displayName: t(currentLocale, 'ov.sample.preview'),
       avatarUrl: '',
       giftId: '11046',
-      giftName: 'Galaxia',
+      giftName: t(currentLocale, 'ov.jar.sampleGalaxy'),
       giftImageUrl: '',
       coins: 1000,
       repeatCount: 1,
@@ -109,7 +157,7 @@ function createSampleAlert(seed = 0): AlertPayload {
       ruleId: 'preview',
       sound: {
         id: 'builtin:coin',
-        name: 'Moneda',
+        name: coinName,
         kind: 'builtin',
         key: 'coin',
         url: '',
@@ -124,7 +172,7 @@ function createSampleAlert(seed = 0): AlertPayload {
       displayName: 'Combo Master',
       avatarUrl: '',
       giftId: '5655',
-      giftName: 'Rosa',
+      giftName: t(currentLocale, 'ov.jar.sampleRose'),
       giftImageUrl: '',
       coins: 10,
       repeatCount: 10,
@@ -135,7 +183,7 @@ function createSampleAlert(seed = 0): AlertPayload {
       ruleId: 'preview',
       sound: {
         id: 'builtin:sparkle',
-        name: 'Destello',
+        name: sparkleName,
         kind: 'builtin',
         key: 'sparkle',
         url: '',
@@ -147,7 +195,7 @@ function createSampleAlert(seed = 0): AlertPayload {
       id: `preview-follow-${Date.now()}`,
       type: 'follow',
       username: 'nuevo_seguidor',
-      displayName: 'Nuevo Seguidor',
+      displayName: t(currentLocale, 'ov.sample.newFollower'),
       avatarUrl: '',
       giftId: '',
       giftName: '',
@@ -161,7 +209,7 @@ function createSampleAlert(seed = 0): AlertPayload {
       ruleId: 'preview',
       sound: {
         id: 'builtin:chime',
-        name: 'Campanilla',
+        name: chimeName,
         kind: 'builtin',
         key: 'chime',
         url: '',
@@ -223,14 +271,23 @@ function applyConfig(nextConfig: Partial<OverlayRuntimeConfig> | null | undefine
     typeof nextConfig.showGiftImage === 'boolean' ? nextConfig.showGiftImage : config.showGiftImage;
   const durationMs = clampNumber(nextConfig.durationMs, config.durationMs, 1500, 30_000);
   const masterVolume = clampNumber(nextConfig.masterVolume, config.masterVolume, 0, 1.5);
+  const nextLocale: AppLocale =
+    nextConfig.language === 'es' || nextConfig.language === 'en' || nextConfig.language === 'pt'
+      ? nextConfig.language
+      : currentLocale;
 
   config = {
     accent,
     position,
     showGiftImage,
     durationMs,
-    masterVolume
+    masterVolume,
+    language: nextLocale
   };
+
+  if (nextLocale !== currentLocale) {
+    applyOverlayLocale(nextLocale);
+  }
 
   document.documentElement.style.setProperty('--accent', config.accent);
   document.documentElement.style.setProperty('--duration', `${config.durationMs}ms`);
@@ -287,39 +344,42 @@ function renderDetail(container: HTMLElement | null, alert: AlertPayload): void 
   if (alert.type === 'gift') {
     const count = Math.max(1, Math.round(Number(alert.repeatCount) || 1));
     const giftStrong = document.createElement('strong');
-    giftStrong.textContent = alert.giftName || 'un regalo';
-    const nodes: Node[] = [document.createTextNode('envió '), giftStrong];
+    giftStrong.textContent = alert.giftName || t(currentLocale, 'common.aGift');
+    const nodes: Node[] = [document.createTextNode(t(currentLocale, 'ov.detail.sent')), giftStrong];
     if (count > 1) {
-      nodes.push(document.createTextNode(` ×${formatNumber(count)}`));
+      nodes.push(document.createTextNode(` ×${formatNumber(count, currentLocale)}`));
     }
     container.replaceChildren(...nodes);
     return;
   }
 
   if (alert.type === 'follow') {
-    container.textContent = 'empezó a seguirte';
+    container.textContent = t(currentLocale, 'ov.detail.followed');
     return;
   }
   if (alert.type === 'share') {
-    container.textContent = 'compartió el directo';
+    container.textContent = t(currentLocale, 'ov.detail.shared');
     return;
   }
   if (alert.type === 'subscribe') {
-    container.textContent = 'se suscribió al canal';
+    container.textContent = t(currentLocale, 'ov.detail.subscribed');
     return;
   }
   if (alert.type === 'join') {
-    container.textContent = 'entró al directo';
+    container.textContent = t(currentLocale, 'ov.detail.joined');
     return;
   }
   if (alert.type === 'chat') {
     const text = String(alert.comment || alert.message || '').trim();
-    container.textContent = text || 'envió un mensaje';
+    container.textContent = text || t(currentLocale, 'ov.detail.messageFallback');
     return;
   }
 
   const likes = Math.max(1, Math.round(Number(alert.repeatCount) || 1));
-  container.textContent = `envió ${formatNumber(likes)} ${likes === 1 ? 'like' : 'likes'}`;
+  container.textContent = t(currentLocale, 'ov.detail.likes', {
+    count: formatNumber(likes, currentLocale),
+    unit: likes === 1 ? 'like' : 'likes'
+  });
 }
 
 function wait(ms: number): Promise<void> {
@@ -340,16 +400,20 @@ async function present(alert: AlertPayload): Promise<void> {
   card.className = `alert-card type-${safeType}${showGift ? '' : ' no-gift'}`;
 
   if (eventLabelEl) {
-    eventLabelEl.textContent = safeType === 'event' ? 'EVENTO' : LABELS[safeType];
+    eventLabelEl.textContent =
+      safeType === 'event' ? t(currentLocale, 'ov.label.event') : LABELS[safeType];
   }
 
   const coinsVal = Math.max(0, Number(alert.coins) || 0);
   if (coinsEl) {
     coinsEl.textContent =
-      coinsVal > 0 ? `${formatNumber(coinsVal)} ${coinsVal === 1 ? 'moneda' : 'monedas'}` : '';
+      coinsVal > 0
+        ? `${formatNumber(coinsVal, currentLocale)} ${t(currentLocale, coinsVal === 1 ? 'common.coin' : 'common.coins')}`
+        : '';
   }
 
-  const displayUser = String(alert.displayName || alert.username || 'Alguien').trim() || 'Alguien';
+  const someone = t(currentLocale, 'common.someone');
+  const displayUser = String(alert.displayName || alert.username || someone).trim() || someone;
   if (usernameEl) {
     usernameEl.textContent = displayUser;
   }
@@ -358,8 +422,8 @@ async function present(alert: AlertPayload): Promise<void> {
 
   if (soundNameEl) {
     soundNameEl.textContent = alert.sound?.name
-      ? `Sonido: ${alert.sound.name}`
-      : 'Sin sonido asignado';
+      ? t(currentLocale, 'ov.sound.label', { name: alert.sound.name })
+      : t(currentLocale, 'ov.sound.none');
   }
   if (soundLineEl) {
     soundLineEl.style.visibility = alert.sound ? 'visible' : 'hidden';
@@ -452,7 +516,7 @@ function handleWsMessage(payload: OverlayWsMessage): void {
         const label = payload.status.username ? `LIVE · ${payload.status.username}` : 'LIVE';
         showStatus(label, 'is-live');
       } else if (payload.status?.state === 'error') {
-        showStatus(payload.status.message || 'Error de conexión', 'is-error');
+        showStatus(payload.status.message || t(currentLocale, 'ov.status.connError'), 'is-error');
       }
       break;
     default:
@@ -463,7 +527,7 @@ function handleWsMessage(payload: OverlayWsMessage): void {
 async function loadConfig(): Promise<boolean> {
   if (!token) {
     if (!isStudioMode && params.get('preview') !== '1') {
-      showStatus('Falta el token del overlay', 'is-error');
+      showStatus(t(currentLocale, 'ov.status.missingToken'), 'is-error');
     }
     return false;
   }
@@ -476,7 +540,7 @@ async function loadConfig(): Promise<boolean> {
     applyConfig(data);
     return true;
   } catch (error) {
-    showStatus('No se pudo cargar la configuración', 'is-error');
+    showStatus(t(currentLocale, 'ov.status.configError'), 'is-error');
     console.warn('[overlay] configuración', error);
     return false;
   }
@@ -506,7 +570,7 @@ function connect(): void {
   ws.addEventListener('open', () => {
     if (socket !== ws) return;
     reconnectAttempt = 0;
-    showStatus('Overlay conectado', 'is-live');
+    showStatus(t(currentLocale, 'ov.status.connected'), 'is-live');
   });
 
   ws.addEventListener('message', (event) => {
@@ -526,7 +590,7 @@ function connect(): void {
     if (audio.isDucked) {
       audio.restore();
     }
-    showStatus('Reconectando overlay…', 'is-error');
+    showStatus(t(currentLocale, 'ov.status.reconnecting'), 'is-error');
     const delay =
       Math.min(15_000, 1000 * Math.pow(2, reconnectAttempt)) + Math.floor(Math.random() * 500);
     reconnectAttempt += 1;
@@ -573,6 +637,7 @@ async function initConfigWithRetry(): Promise<void> {
 }
 
 void (async () => {
+  applyOverlayLocale(currentLocale);
   setupStudioMode();
   await audio.unlock().catch(() => {});
   void initConfigWithRetry();
