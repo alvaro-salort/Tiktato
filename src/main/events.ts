@@ -1,3 +1,4 @@
+import { t, type AppLocale } from '../shared/i18n';
 import type { TestEventInput } from '../shared/ipc';
 import type {
   AlertPayload,
@@ -9,7 +10,12 @@ import type {
   StreamEvent
 } from '../shared/types';
 import { EVENT_TYPES, normalizeGiftText, stripCoinSuffix } from '../shared/utils';
-import { findGiftById, findGiftByName, getEquivalentGiftNames } from './gifts-catalog';
+import {
+  findGiftById,
+  findGiftByName,
+  getDefaultGiftPtName,
+  getEquivalentGiftNames
+} from './gifts-catalog';
 import { shouldPassJarFilter } from './store';
 
 export const STREAK_STALE_MS = 60_000;
@@ -343,7 +349,8 @@ export function userInfo(user: unknown, data: unknown = {}): UserInfo {
 export function normalizeTikTokEvent(
   type: string,
   data: unknown,
-  now = Date.now()
+  now = Date.now(),
+  locale: AppLocale = 'es'
 ): NormalizedEvent | null {
   const d = asRecord(data);
 
@@ -411,13 +418,35 @@ export function normalizeTikTokEvent(
     }
     const resolvedGiftId = giftId && giftId !== '0' ? giftId : catalogGift?.id || '';
 
-    const shouldTranslateToEs =
-      !isTest &&
-      Boolean(catalogGift) &&
-      (!rawGiftName || normalizeGiftText(rawGiftName) === normalizeGiftText(catalogGift!.nameEn));
-    const displayGiftName = shouldTranslateToEs
-      ? String(catalogGift!.name).replace(/\s*\(\d+\)\s*$/, '')
-      : rawGiftName || catalogGift?.name || 'Regalo';
+    const normRaw = normalizeGiftText(rawGiftName);
+    let displayGiftName = rawGiftName || catalogGift?.name || t(locale, 'common.giftCap');
+    if (!isTest && catalogGift) {
+      if (locale === 'en') {
+        if (
+          !rawGiftName ||
+          normRaw === normalizeGiftText(catalogGift.name) ||
+          normRaw === normalizeGiftText(catalogGift.nameEn)
+        ) {
+          displayGiftName = String(catalogGift.nameEn || catalogGift.name).replace(/\s*\(\d+\)\s*$/, '');
+        }
+      } else if (locale === 'pt') {
+        const ptName = catalogGift.namePt || getDefaultGiftPtName(catalogGift.id);
+        if (
+          ptName &&
+          (!rawGiftName ||
+            normRaw === normalizeGiftText(catalogGift.name) ||
+            normRaw === normalizeGiftText(catalogGift.nameEn))
+        ) {
+          displayGiftName = String(ptName).replace(/\s*\(\d+\)\s*$/, '');
+        }
+      } else {
+        const shouldTranslateToEs =
+          !rawGiftName || normRaw === normalizeGiftText(catalogGift.nameEn);
+        if (shouldTranslateToEs) {
+          displayGiftName = String(catalogGift.name).replace(/\s*\(\d+\)\s*$/, '');
+        }
+      }
+    }
 
     const repeatCount = Math.max(1, Number(d.repeatCount || d.comboCount || 1));
     const rawCoins = Number(gift.diamondCount ?? d.diamondCount ?? 0);
@@ -501,7 +530,10 @@ export function normalizeTikTokEvent(
   };
 }
 
-export function makeTestEvent(input: TestEventInput = {}): StreamEvent {
+export function makeTestEvent(
+  input: TestEventInput = {},
+  locale: AppLocale = 'es'
+): StreamEvent {
   const type: EventType =
     input.type && EVENT_TYPES.includes(input.type) ? input.type : 'gift';
 
@@ -519,13 +551,13 @@ export function makeTestEvent(input: TestEventInput = {}): StreamEvent {
   };
 
   if (type === 'chat') {
-    const message = String(input.message || input.comment || '¡Hola a todos en el directo!');
+    const message = String(input.message || input.comment || t(locale, 'sounds.testChatSample'));
     return {
       type: 'chat',
       msgId: String(input.msgId || `test_msg_${Date.now()}`),
       userId: String(input.userId || 'test_user'),
       username: String(input.username || 'tiktato_test'),
-      displayName: String(input.displayName || 'Viewer de prueba'),
+      displayName: String(input.displayName || t(locale, 'overlay.previewUser')),
       avatarUrl: '',
       comment: message,
       message,
@@ -545,7 +577,14 @@ export function makeTestEvent(input: TestEventInput = {}): StreamEvent {
         (rawInputName ? findGiftByName(rawInputName) : null) ||
         findGiftById('5655')
       : null;
-  const giftNameInput = type === 'gift' ? rawInputName || catalogGift?.name || 'Rosa' : '';
+  const localizedCatalogName = catalogGift
+    ? locale === 'en'
+      ? catalogGift.nameEn || t('en', 'ov.jar.sampleRose')
+      : locale === 'pt'
+        ? catalogGift.namePt || getDefaultGiftPtName(catalogGift.id) || t('pt', 'ov.jar.sampleRose')
+        : catalogGift.name || 'Rosa'
+    : t(locale, 'ov.jar.sampleRose');
+  const giftNameInput = type === 'gift' ? rawInputName || localizedCatalogName : '';
   const coinsPerGift = Math.max(0, Number(input.coins ?? catalogGift?.coins ?? 1));
 
   return {
@@ -553,7 +592,7 @@ export function makeTestEvent(input: TestEventInput = {}): StreamEvent {
     msgId: String(input.msgId || `test_msg_${Date.now()}`),
     userId: String(input.userId || 'test_user'),
     username: String(input.username || 'tiktato_test'),
-    displayName: String(input.displayName || 'Viewer de prueba'),
+    displayName: String(input.displayName || t(locale, 'overlay.previewUser')),
     avatarUrl: '',
     giftId: type === 'gift' ? String(input.giftId || catalogGift?.id || '') : '',
     giftName: type === 'gift' ? giftNameInput : '',

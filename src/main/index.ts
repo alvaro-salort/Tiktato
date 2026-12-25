@@ -795,6 +795,7 @@ function applySettings(patch: SettingsPatch | null | undefined): void {
       if (pendingWhatsNew) {
         pendingWhatsNew = getReleaseNotes(pendingWhatsNew.version, nextLoc);
       }
+      tiktok?.refreshLocale();
       updateOverlayConfig();
       const userDataDir = app.getPath('userData');
       loadGiftsCatalog(userDataDir, { language: nextLoc });
@@ -1265,7 +1266,11 @@ function assertMainFrame(event: IpcMainInvokeEvent | IpcMainEvent): void {
 
 function getFishAudioService(): FishAudioService {
   if (!fishAudio) {
-    fishAudio = new FishAudioService({ userDataDir: app.getPath('userData'), logger });
+    fishAudio = new FishAudioService({
+      userDataDir: app.getPath('userData'),
+      logger,
+      getLocale: activeLocale
+    });
   }
   return fishAudio;
 }
@@ -1593,7 +1598,7 @@ function registerIpc(): void {
   handleIpc(IPC_CHANNELS.TIKTOK_LOGOUT, () => logoutTikTok());
 
   handleIpc(IPC_CHANNELS.EVENT_TEST, (_event, input?: TestEventInput) => {
-    const alert = processEvent(makeTestEvent(input));
+    const alert = processEvent(makeTestEvent(input, activeLocale()));
     return { ok: true, alert, state: publicState() };
   });
 
@@ -1679,7 +1684,11 @@ function registerIpc(): void {
   });
 
   handleIpc(IPC_CHANNELS.JAR_TEST_GIFT, (_event, sample?: TestEventInput) => {
-    const testEvt = makeTestEvent(sample || { giftName: 'Rosa', coins: 1, repeatCount: 1 });
+    const loc = activeLocale();
+    const testEvt = makeTestEvent(
+      sample || { giftName: t(loc, 'ov.jar.sampleRose'), coins: 1, repeatCount: 1 },
+      loc
+    );
     if (shouldPassJarFilter(config.jar, testEvt)) {
       const delta = Math.max(1, Number(testEvt.repeatCount) || 1);
       const coinsPerGift = Math.max(0, Number(testEvt.coinsPerGift ?? testEvt.coins ?? 1) || 0);
@@ -1847,7 +1856,7 @@ async function bootstrap(): Promise<void> {
     config = saveConfig(userDataDir, config);
   }
   jarState = loadJarState(userDataDir);
-  fishAudio = new FishAudioService({ userDataDir, logger });
+  fishAudio = new FishAudioService({ userDataDir, logger, getLocale: activeLocale });
   loadGiftsCatalog(userDataDir, { language: loc });
 
   refreshGiftsCatalog(userDataDir, { language: loc })

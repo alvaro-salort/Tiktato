@@ -118,6 +118,16 @@ export const RELEASE_NOTES_BY_VERSION: Readonly<
   }
 };
 
+function compareSemver(a: string, b: string): number {
+  const pa = a.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  const pb = b.split('.').map((n) => Number.parseInt(n, 10) || 0);
+  for (let i = 0; i < 3; i += 1) {
+    const diff = (pa[i] || 0) - (pb[i] || 0);
+    if (diff !== 0) return diff;
+  }
+  return 0;
+}
+
 export function getReleaseNotes(version: string, locale: AppLocale = 'es'): ReleaseNotes | null {
   const clean = String(version || '').trim().replace(/^v/i, '');
   const entry = RELEASE_NOTES_BY_VERSION[clean];
@@ -140,5 +150,18 @@ export function resolveWhatsNew({
   const current = String(currentVersion || '').trim().replace(/^v/i, '');
   const previous = String(previousSeenVersion || '').trim().replace(/^v/i, '');
   if (!current || previous === current) return null;
+
+  if (current === '2.3.0' && (!previous || compareSemver(previous, '2.2.0') < 0)) {
+    const v22 = getReleaseNotes('2.2.0', locale);
+    const v23 = getReleaseNotes('2.3.0', locale);
+    if (v22 && v23) {
+      return {
+        version: '2.3.0',
+        title: v23.title,
+        items: [v22.items[0], v22.items[1], v23.items[0], v23.items[1]]
+      };
+    }
+  }
+
   return getReleaseNotes(current, locale);
 }

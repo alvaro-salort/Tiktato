@@ -406,7 +406,14 @@ const TIMEZONE_TO_REGION: Readonly<Record<string, string>> = {
   'America/Indiana/Indianapolis': 'US'
 };
 
-let activeCatalog: GiftCatalogItem[] = [...DEFAULT_GIFTS];
+let activeCatalog: GiftCatalogItem[] = DEFAULT_GIFTS.map((item) => {
+  const namePt = item.namePt || DEFAULT_GIFT_PT_NAMES[String(item.id)];
+  return namePt ? { ...item, namePt } : { ...item };
+});
+
+export function getDefaultGiftPtName(id: unknown): string {
+  return DEFAULT_GIFT_PT_NAMES[String(id ?? '').trim()] || '';
+}
 
 export function getActiveCatalog(): GiftCatalogItem[] {
   return activeCatalog;

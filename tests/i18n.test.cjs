@@ -12,6 +12,8 @@ const { getReleaseNotes, resolveWhatsNew } = require('../dist-app/lib/changelog.
 const { getEquivalentGiftNames, localizeCatalogForLanguage, DEFAULT_GIFTS } = require('../dist-app/lib/gifts-catalog.cjs');
 const { stripTestSuffix } = require('../dist-app/lib/utils.cjs');
 const { createDefaultConfig, normalizeConfig, saveConfig, loadConfig } = require('../dist-app/lib/store.cjs');
+const { normalizeTikTokEvent, makeTestEvent } = require('../dist-app/lib/events.cjs');
+const { FishAudioService } = require('../dist-app/lib/fish-audio.cjs');
 const helpers = require('../dist-app/lib/renderer-helpers.cjs');
 
 function placeholders(str) {
@@ -109,4 +111,59 @@ test('i18n: regalos equivalentes (es/en/pt), stripTestSuffix y persistencia de l
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
+});
+
+test('i18n: whatsNew combinado al saltar desde <2.2.0, eventos en vivo, pruebas y FishAudio', async () => {
+  const skipped = resolveWhatsNew({
+    previousSeenVersion: '2.1.3',
+    currentVersion: '2.3.0',
+    isExistingInstall: true,
+    locale: 'es'
+  });
+  assert.equal(skipped.items.length, 4);
+  assert.equal(skipped.items[0].label, 'Rediseño UI');
+  assert.equal(skipped.items[1].label, 'Frasco realista');
+  assert.equal(skipped.items[2].label, 'Inglés y portugués');
+
+  const from22 = resolveWhatsNew({
+    previousSeenVersion: '2.2.0',
+    currentVersion: '2.3.0',
+    isExistingInstall: true,
+    locale: 'es'
+  });
+  assert.equal(from22.items.length, 3);
+  assert.equal(from22.items[0].label, 'Inglés y portugués');
+
+  const same = resolveWhatsNew({
+    previousSeenVersion: '2.3.0',
+    currentVersion: '2.3.0',
+    isExistingInstall: true,
+    locale: 'es'
+  });
+  assert.equal(same, null);
+
+  const enLiveGift = normalizeTikTokEvent(
+    'gift',
+    { giftId: '5655', giftName: 'Rose', repeatCount: 1, user: { uniqueId: 'bob' } },
+    1000,
+    'en'
+  );
+  assert.equal(enLiveGift.giftName, 'Rose');
+
+  const ptLiveGift = normalizeTikTokEvent(
+    'gift',
+    { giftId: '11046', giftName: 'Galaxy', repeatCount: 1, user: { uniqueId: 'bia' } },
+    1000,
+    'pt'
+  );
+  assert.equal(ptLiveGift.giftName, 'Galáxia');
+
+  const enTest = makeTestEvent({ type: 'gift' }, 'en');
+  assert.equal(enTest.displayName, 'Test viewer');
+  assert.equal(enTest.giftName, 'Rose');
+
+  const fish = new FishAudioService({ getLocale: () => 'en' });
+  const keyRes = await fish.testApiKey('');
+  assert.equal(keyRes.code, 'MISSING_API_KEY');
+  assert.match(keyRes.error, /Enter your Fish Audio API Key/i);
 });

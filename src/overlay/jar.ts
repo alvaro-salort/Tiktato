@@ -214,6 +214,7 @@ interface CatalogEntryInput {
   id?: string | number;
   name?: string;
   nameEn?: string;
+  namePt?: string;
   imageUrl?: string;
   giftPictureUrl?: string;
 }
@@ -413,6 +414,9 @@ function registerGiftCatalogEntries(entries: readonly CatalogEntryInput[] | unkn
     }
     if (entry.nameEn && String(entry.nameEn).trim()) {
       giftCatalogMap.set(`name:${String(entry.nameEn).trim().toLowerCase()}`, url);
+    }
+    if (entry.namePt && String(entry.namePt).trim()) {
+      giftCatalogMap.set(`name:${String(entry.namePt).trim().toLowerCase()}`, url);
     }
   }
 }

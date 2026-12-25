@@ -233,6 +233,15 @@ export class TikTokService extends EventEmitter {
     return { ...this.status };
   }
 
+  refreshLocale(): void {
+    if (this.status.state === 'disconnected' && !this.status.reconnecting) {
+      this.status = {
+        ...this.status,
+        message: t(this.getLocale(), 'tiktok.status.disconnected')
+      };
+    }
+  }
+
   private setStatus(patch: Partial<TikTokStatus>): void {
     this.status = { ...this.status, ...patch };
     this.emit('status', this.getStatus());
@@ -381,7 +390,7 @@ export class TikTokService extends EventEmitter {
   }
 
   ingestEvent(type: string, data: unknown, now = Date.now()): NormalizedEvent | null {
-    const event = normalizeTikTokEvent(type, data, now);
+    const event = normalizeTikTokEvent(type, data, now, this.getLocale());
     if (!event) return null;
 
     if (event.type === 'imDelete') {

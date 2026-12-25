@@ -463,6 +463,18 @@ export const pt: Translations = {
   'tts.toast.resumed': 'Voz retomada',
   'tts.toast.muted': 'Fila de voz silenciada e limpa',
   'tts.toast.synthUnavailable': 'Síntese do Fish Audio indisponível',
+  'fish.err.missingKey': 'Digite sua API Key do Fish Audio.',
+  'fish.err.noFetch': 'Fetch indisponível.',
+  'fish.err.invalidKey': 'A API Key do Fish Audio é inválida ou foi revogada.',
+  'fish.err.invalidKeyShort': 'API Key do Fish Audio inválida.',
+  'fish.err.httpStatus': 'O Fish Audio retornou HTTP {status}.',
+  'fish.err.listHttpStatus': 'Erro ao buscar vozes do Fish Audio (HTTP {status}).',
+  'fish.err.selfNeedsKey': 'Configure sua API Key do Fish Audio para ver suas vozes salvas.',
+  'fish.err.synthNeedsKey': 'Configure sua API Key do Fish Audio para sintetizar com esta voz.',
+  'fish.err.quota': 'Sua conta do Fish Audio atingiu o limite de uso ou saldo.',
+  'fish.err.unexpectedJson': 'O Fish Audio retornou JSON em vez de áudio.',
+  'fish.err.emptyAudio': 'O Fish Audio retornou uma resposta de áudio vazia.',
+  'fish.err.synthError': 'Erro ao sintetizar no Fish Audio: {message}',
 
   // DiscordCard
   'discord.title': 'Avisos no Discord',

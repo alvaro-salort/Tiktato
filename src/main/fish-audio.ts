@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { t, type AppLocale } from '../shared/i18n';
 import type {
   FishCategory,
   FishListVoicesQuery,
@@ -212,6 +213,7 @@ export interface FishAudioServiceOptions {
   userDataDir?: string;
   fetchImpl?: typeof globalThis.fetch;
   logger?: Pick<AppLogger, 'warn'> | Console;
+  getLocale?: () => AppLocale;
   maxMemoryEntries?: number;
   maxMemoryBytes?: number;
   maxDiskEntries?: number;
@@ -247,6 +249,7 @@ export class FishAudioService {
   readonly cacheDir: string;
   readonly fetchImpl: typeof globalThis.fetch | undefined;
   readonly logger: Pick<AppLogger, 'warn'> | Console;
+  readonly getLocale: () => AppLocale;
   readonly maxMemoryEntries: number;
   readonly maxMemoryBytes: number;
   readonly maxDiskEntries: number;
@@ -265,6 +268,7 @@ export class FishAudioService {
     userDataDir = '',
     fetchImpl = globalThis.fetch,
     logger = console,
+    getLocale = () => 'es',
     maxMemoryEntries = 50,
     maxMemoryBytes = 15 * 1024 * 1024,
     maxDiskEntries = 150,
@@ -277,6 +281,7 @@ export class FishAudioService {
     this.cacheDir = this.userDataDir ? path.join(this.userDataDir, 'tts-cache') : '';
     this.fetchImpl = fetchImpl;
     this.logger = logger;
+    this.getLocale = getLocale;
     this.maxMemoryEntries = Math.max(1, Number(maxMemoryEntries) || 50);
     this.maxMemoryBytes = Math.max(1024, Number(maxMemoryBytes) || 15 * 1024 * 1024);
     this.maxDiskEntries = Math.max(1, Number(maxDiskEntries) || 150);
@@ -315,11 +320,11 @@ export class FishAudioService {
         ok: false,
         valid: false,
         code: 'MISSING_API_KEY',
-        error: 'Introduce tu API Key de Fish Audio.'
+        error: t(this.getLocale(), 'fish.err.missingKey')
       };
     }
     if (typeof this.fetchImpl !== 'function') {
-      return { ok: false, valid: false, code: 'NO_FETCH', error: 'Fetch no disponible.' };
+      return { ok: false, valid: false, code: 'NO_FETCH', error: t(this.getLocale(), 'fish.err.noFetch') };
     }
 
     try {
@@ -337,7 +342,7 @@ export class FishAudioService {
           ok: false,
           valid: false,
           code: 'INVALID_API_KEY',
-          error: 'La API Key de Fish Audio no es válida o fue revocada.'
+          error: t(this.getLocale(), 'fish.err.invalidKey')
         };
       }
 
@@ -346,7 +351,7 @@ export class FishAudioService {
           ok: false,
           valid: false,
           code: 'HTTP_ERROR',
-          error: `Fish Audio respondió con estado HTTP ${response.status}.`
+          error: t(this.getLocale(), 'fish.err.httpStatus', { status: response.status })
         };
       }
 
@@ -395,7 +400,7 @@ export class FishAudioService {
         ok: false,
         voices: [],
         total: 0,
-        error: 'Configura tu API Key de Fish Audio para ver tus voces guardadas.'
+        error: t(this.getLocale(), 'fish.err.selfNeedsKey')
       };
     }
 
@@ -447,8 +452,8 @@ export class FishAudioService {
       if (!response.ok) {
         const message =
           response.status === 401
-            ? 'API Key de Fish Audio inválida.'
-            : `Error al consultar voces de Fish Audio (HTTP ${response.status}).`;
+            ? t(this.getLocale(), 'fish.err.invalidKeyShort')
+            : t(this.getLocale(), 'fish.err.listHttpStatus', { status: response.status });
         return {
           ok: !effectiveSelfOnly && curated.length > 0,
           voices: curated,
@@ -746,7 +751,7 @@ export class FishAudioService {
       return {
         ok: false,
         code: 'MISSING_API_KEY',
-        error: 'Configura tu API Key de Fish Audio para sintetizar con esta voz.'
+        error: t(this.getLocale(), 'fish.err.synthNeedsKey')
       };
     }
 
@@ -761,7 +766,7 @@ export class FishAudioService {
           cached: 'disk'
         };
       }
-      return { ok: false, code: 'NO_FETCH', error: 'Fetch no disponible.' };
+      return { ok: false, code: 'NO_FETCH', error: t(this.getLocale(), 'fish.err.noFetch') };
     }
 
     const task: Promise<FishSynthesizeResult> = (async () => {
@@ -806,21 +811,21 @@ export class FishAudioService {
           return {
             ok: false,
             code: 'INVALID_API_KEY',
-            error: 'La API Key de Fish Audio no es válida o fue revocada.'
+            error: t(this.getLocale(), 'fish.err.invalidKey')
           };
         }
         if (response.status === 402 || response.status === 429) {
           return {
             ok: false,
             code: 'QUOTA_OR_RATE_LIMIT',
-            error: 'Se alcanzó el límite de uso o saldo de tu cuenta de Fish Audio.'
+            error: t(this.getLocale(), 'fish.err.quota')
           };
         }
         if (!response.ok) {
           return {
             ok: false,
             code: 'HTTP_ERROR',
-            error: `Fish Audio devolvió HTTP ${response.status}.`
+            error: t(this.getLocale(), 'fish.err.httpStatus', { status: response.status })
           };
         }
 
@@ -829,7 +834,7 @@ export class FishAudioService {
           return {
             ok: false,
             code: 'UNEXPECTED_JSON',
-            error: 'Fish Audio devolvió JSON en lugar de audio.'
+            error: t(this.getLocale(), 'fish.err.unexpectedJson')
           };
         }
 
@@ -839,7 +844,7 @@ export class FishAudioService {
           return {
             ok: false,
             code: 'EMPTY_AUDIO',
-            error: 'Fish Audio devolvió una respuesta de audio vacía.'
+            error: t(this.getLocale(), 'fish.err.emptyAudio')
           };
         }
 
@@ -853,11 +858,11 @@ export class FishAudioService {
           cached: false
         };
       } catch (error) {
-        const message = error instanceof Error ? error.message : 'error de red';
+        const message = error instanceof Error ? error.message : 'network error';
         return {
           ok: false,
           code: 'NETWORK_ERROR',
-          error: `Error al sintetizar en Fish Audio: ${message}`
+          error: t(this.getLocale(), 'fish.err.synthError', { message })
         };
       } finally {
         this.inFlight.delete(cacheKey);
