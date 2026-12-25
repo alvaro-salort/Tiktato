@@ -24,7 +24,28 @@ import {
 
 export const THEME_STORAGE_KEY = 'tiktato.theme';
 export const TAB_STORAGE_KEY = 'tiktato.tab';
+export const PLATFORM_STORAGE_KEY = 'tiktato.platform';
 export const MAX_FISH_FAVORITES = 100;
+
+export type BroadcastPlatform = 'studio' | 'obs';
+
+export function readSavedPlatform(): BroadcastPlatform {
+  try {
+    const raw = localStorage.getItem(PLATFORM_STORAGE_KEY);
+    if (raw === 'studio' || raw === 'obs') return raw;
+  } catch {
+    // Ignored.
+  }
+  return 'studio';
+}
+
+export function storeSavedPlatform(platform: BroadcastPlatform): void {
+  try {
+    localStorage.setItem(PLATFORM_STORAGE_KEY, platform);
+  } catch {
+    // Ignored.
+  }
+}
 
 export const FEATURED_GIFT_IDS: readonly string[] = [
   '5655',
@@ -81,7 +102,7 @@ export const QUICK_RULES: readonly QuickRuleTemplate[] = [
 
 export const FISH_CATEGORY_TABS: readonly { id: FishCategory; label: string }[] = [
   { id: 'all', label: 'Todas' },
-  { id: 'favorites', label: '★ Favoritas' },
+  { id: 'favorites', label: 'Favoritas' },
   { id: 'everyday', label: 'Cotidianas' },
   { id: 'characters', label: 'Personajes' },
   { id: 'celebrities', label: 'Celebridades' },
@@ -317,6 +338,7 @@ export function fishInitials(name: string): string {
   const words = String(name || 'FA')
     .trim()
     .split(/\s+/)
+    .map((w) => w.replace(/^[^a-zA-Z0-9áéíóúÁÉÍÓÚñÑ]+/, ''))
     .filter(Boolean);
   if (words.length >= 2) return `${words[0][0]}${words[1][0]}`.toUpperCase();
   return String(words[0] || 'FA')

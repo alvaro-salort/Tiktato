@@ -174,7 +174,8 @@ export function createDefaultConfig(): AppConfig {
     rules: defaultRules(),
     sounds: [],
     soundsPlayEveryStreak: true,
-    discord: createDefaultDiscord()
+    discord: createDefaultDiscord(),
+    lastSeenVersion: ''
   };
 }
 
@@ -467,7 +468,8 @@ export function normalizeConfig(input: unknown): AppConfig {
     rules,
     sounds,
     soundsPlayEveryStreak,
-    discord: normalizeDiscord(source.discord)
+    discord: normalizeDiscord(source.discord),
+    lastSeenVersion: String(source.lastSeenVersion || '').trim().slice(0, 32)
   };
 }
 

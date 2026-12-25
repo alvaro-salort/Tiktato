@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'preact/hooks';
 import type { AppState, OverlayPosition, PublicOverlayConfig } from '../../shared/types';
 import { clampNumber } from '../../shared/utils';
+import type { BroadcastPlatform } from '../lib/helpers';
 import { Icon } from './Icons';
+import { PlatformConnector } from './PlatformConnector';
 
 export interface OverlayViewProps {
   state: AppState;
+  platform: BroadcastPlatform;
+  onPlatformChange: (platform: BroadcastPlatform) => void;
   onUpdateOverlay: (patch: Partial<PublicOverlayConfig>) => Promise<boolean>;
   onOpenOverlayStudio: () => Promise<void>;
   onCopyOverlayUrl: () => Promise<void>;
@@ -12,8 +16,21 @@ export interface OverlayViewProps {
   onTestGift: () => Promise<void>;
 }
 
+const STUDIO_STEPS = [
+  'Abre la ventana dedicada con fondo verde para recortar.',
+  'En TikTok LIVE Studio, añade Captura de ventana y activa Chroma Key.'
+] as const;
+
+const OBS_STEPS = [
+  'En OBS Studio, añade una fuente Navegador y pega el enlace copiado.',
+  'Configura el tamaño en 800 × 600.',
+  'Activa «Actualizar el navegador cuando la escena se active».'
+] as const;
+
 export function OverlayView({
   state,
+  platform,
+  onPlatformChange,
   onUpdateOverlay,
   onOpenOverlayStudio,
   onCopyOverlayUrl,
@@ -44,219 +61,155 @@ export function OverlayView({
 
   return (
     <div id="panel-overlay" class="tab-panel" role="tabpanel" aria-labelledby="tab-overlay">
-      <div class="overlay-layout">
-        {/* Columna izquierda: TikTok LIVE Studio + OBS Studio + Personalización directa */}
-        <section class="card card-overlay-config">
-          <header class="card-head">
-            <div class="card-title-group">
-              <div class="card-icon-badge">
-                <Icon name="monitor" />
+      <div class="view-head">
+        <h1 class="view-title">Overlay de alertas</h1>
+      </div>
+
+      <div class="two-col-split">
+        <div class="stack-col">
+          <PlatformConnector
+            platform={platform}
+            onPlatformChange={onPlatformChange}
+            url={state.overlayUrl || ''}
+            urlInputId="overlayUrl"
+            urlAriaLabel="Enlace del overlay para OBS Studio"
+            onOpenStudio={onOpenOverlayStudio}
+            onCopyUrl={onCopyOverlayUrl}
+            onOpenBrowser={onOpenOverlayBrowser}
+            studioSteps={STUDIO_STEPS}
+            obsSteps={OBS_STEPS}
+          />
+
+          <div class="surface-box">
+            <div class="surface-pad">
+              <div class="group-label first">
+                <span>Aspecto</span>
               </div>
-              <div>
-                <h2>Overlay de alertas en pantalla</h2>
-                <p>Compatible con TikTok LIVE Studio (Chroma) y OBS Studio (Navegador 800 × 600).</p>
+              <div class="aspect-grid">
+                <label class="field">
+                  <span class="field-label">Color de acento</span>
+                  <div class="color-row">
+                    <input
+                      id="overlayAccent"
+                      type="color"
+                      value={accent}
+                      aria-label="Color de acento"
+                      onChange={(e) => void onUpdateOverlay({ accent: e.currentTarget.value })}
+                    />
+                    <span class="color-hex mono">{accent.toUpperCase()}</span>
+                  </div>
+                </label>
+
+                <div class="field">
+                  <span class="field-label">Posición</span>
+                  <div class="segmented full" role="group" aria-label="Posición del overlay">
+                    <button
+                      type="button"
+                      class={`seg-btn ${position === 'bottom' ? 'is-active' : ''}`}
+                      aria-pressed={position === 'bottom'}
+                      onClick={() => void onUpdateOverlay({ position: 'bottom' })}
+                    >
+                      Abajo
+                    </button>
+                    <button
+                      type="button"
+                      class={`seg-btn ${position === 'top' ? 'is-active' : ''}`}
+                      aria-pressed={position === 'top'}
+                      onClick={() => void onUpdateOverlay({ position: 'top' })}
+                    >
+                      Arriba
+                    </button>
+                  </div>
+                </div>
+
+                <label class="field">
+                  <span class="field-label">
+                    <span>Duración</span>
+                    <span>{durationSeconds} s</span>
+                  </span>
+                  <div class="duration-wrap">
+                    <input
+                      id="overlayDuration"
+                      type="number"
+                      min={1500}
+                      max={20000}
+                      step={250}
+                      value={durationDraft}
+                      onInput={(e) => setDurationDraft(e.currentTarget.value)}
+                      onBlur={commitDuration}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          commitDuration();
+                        }
+                      }}
+                    />
+                    <span class="duration-unit">ms</span>
+                  </div>
+                </label>
               </div>
             </div>
-          </header>
 
-          <div class="card-body">
-            {/* Opción 1: TikTok LIVE Studio */}
-            <div class="setup-platform-box is-studio">
-              <div class="setup-platform-head">
-                <div>
-                  <span class="platform-badge">TikTok LIVE Studio</span>
-                  <h3>Ventana dedicada con Chroma Key</h3>
-                </div>
-                <button
-                  class="btn btn-primary btn-small"
-                  type="button"
-                  onClick={() => void onOpenOverlayStudio()}
-                >
-                  <Icon name="window" />
-                  Abrir ventana (Chroma)
-                </button>
-              </div>
-              <ol class="setup-steps">
-                <li>
-                  Pulsa <strong>Abrir ventana (Chroma)</strong> para abrir el overlay en una ventana
-                  con fondo verde listo para recortar.
-                </li>
-                <li>
-                  En <strong>TikTok LIVE Studio</strong>, añade <strong>Captura de ventana</strong>,
-                  elige la ventana del overlay y activa el filtro <strong>Chroma Key</strong>.
-                </li>
-              </ol>
-            </div>
-
-            {/* Opción 2: OBS Studio */}
-            <div class="setup-platform-box mt-3">
-              <div class="setup-platform-head">
-                <div>
-                  <span class="platform-badge platform-badge-obs">OBS Studio</span>
-                  <h3>Fuente de Navegador (800 × 600)</h3>
-                </div>
-                <button
-                  class="btn btn-ghost btn-small"
-                  type="button"
-                  onClick={() => void onOpenOverlayBrowser()}
-                >
-                  <Icon name="external" />
-                  Vista previa en navegador
-                </button>
-              </div>
-
-              <div class="url-input-group mt-2">
+            <label class="setting-row" style={{ borderTop: '1px solid var(--line-subtle)' }}>
+              <span class="setting-copy">
+                <strong>Mostrar imagen del regalo</strong>
+              </span>
+              <span class="switch">
                 <input
-                  id="overlayUrl"
-                  readOnly
-                  value={state.overlayUrl || ''}
-                  aria-label="Enlace del overlay para OBS Studio"
-                />
-                <button
-                  class="btn btn-secondary btn-small"
-                  type="button"
-                  onClick={() => void onCopyOverlayUrl()}
-                >
-                  <Icon name="copy" />
-                  Copiar enlace
-                </button>
-              </div>
-
-              <ol class="setup-steps">
-                <li>
-                  En OBS Studio, pulsa <strong>+</strong> en Fuentes y elige{' '}
-                  <strong>Navegador</strong>.
-                </li>
-                <li>
-                  Pega el enlace copiado y configura el tamaño en <strong>800 × 600</strong>.
-                </li>
-                <li>
-                  Marca <em>«Actualizar el navegador cuando la escena se active»</em>.
-                </li>
-              </ol>
-            </div>
-
-            {/* Personalización directa sin diálogo extra */}
-            <div class="section-label mt-4">Personalizar aspecto</div>
-            <div class="settings-grid">
-              <label class="field">
-                <span>Color de acento</span>
-                <div class="color-picker-row">
-                  <input
-                    id="overlayAccent"
-                    type="color"
-                    value={accent}
-                    onChange={(e) => void onUpdateOverlay({ accent: e.currentTarget.value })}
-                  />
-                  <span class="color-hex">{accent.toUpperCase()}</span>
-                </div>
-              </label>
-
-              <label class="field">
-                <span>Posición en pantalla</span>
-                <select
-                  id="overlayPosition"
-                  value={position}
+                  id="overlayGiftImage"
+                  type="checkbox"
+                  checked={showGiftImage}
                   onChange={(e) =>
-                    void onUpdateOverlay({ position: e.currentTarget.value as OverlayPosition })
+                    void onUpdateOverlay({ showGiftImage: e.currentTarget.checked })
                   }
-                >
-                  <option value="bottom">Abajo</option>
-                  <option value="top">Arriba</option>
-                </select>
-              </label>
-
-              <label class="field">
-                <span>Duración (ms)</span>
-                <input
-                  id="overlayDuration"
-                  type="number"
-                  min={1500}
-                  max={20000}
-                  step={250}
-                  value={durationDraft}
-                  onInput={(e) => setDurationDraft(e.currentTarget.value)}
-                  onBlur={commitDuration}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault();
-                      commitDuration();
-                    }
-                  }}
                 />
-              </label>
+                <span />
+              </span>
+            </label>
+          </div>
+        </div>
 
-              <label class="toggle-row span-2">
-                <span class="toggle-copy">
-                  <strong>Mostrar imagen del regalo</strong>
-                  <small>Muestra la miniatura del regalo de TikTok junto a la alerta.</small>
-                </span>
-                <span class="switch">
-                  <input
-                    id="overlayGiftImage"
-                    type="checkbox"
-                    checked={showGiftImage}
-                    onChange={(e) =>
-                      void onUpdateOverlay({ showGiftImage: e.currentTarget.checked })
-                    }
-                  />
-                  <span />
-                </span>
-              </label>
+        <section class="surface-box" aria-label="Vista previa del overlay">
+          <div class="preview-card-head">
+            <h2>Vista previa</h2>
+            <span>
+              {position === 'top' ? 'Arriba' : 'Abajo'} · {durationSeconds} s
+            </span>
+          </div>
+
+          <div
+            class={`overlay-stage ${position === 'top' ? 'is-top' : ''}`}
+            style={{ '--preview-accent': accent }}
+          >
+            <div class="obs-alert-card">
+              <div class="obs-alert-avatar">
+                <img src="assets/logo.png" alt="" />
+              </div>
+              <div class="obs-alert-body">
+                <div class="obs-alert-top">
+                  <span class="obs-alert-tag">REGALO</span>
+                  <span class="obs-alert-coins tabular">100 monedas</span>
+                </div>
+                <strong class="obs-alert-user">Viewer de prueba</strong>
+                <span class="obs-alert-detail">envió Galaxia</span>
+              </div>
+              {showGiftImage && (
+                <div class="obs-alert-gift" aria-hidden="true">
+                  <Icon name="gift" />
+                </div>
+              )}
             </div>
           </div>
 
-          <footer class="card-foot">
+          <div class="preview-foot">
             <button
-              class="btn btn-primary btn-small"
+              class="btn btn-primary btn-sm"
               type="button"
               onClick={() => void onTestGift()}
             >
-              <Icon name="play" />
+              <Icon name="play" className="icon-sm" />
               Enviar regalo de prueba
             </button>
-          </footer>
-        </section>
-
-        {/* Columna derecha: Vista previa reactiva */}
-        <section class="card card-overlay-preview">
-          <header class="card-head">
-            <div class="card-title-group">
-              <div>
-                <h2>Vista previa en pantalla</h2>
-                <p>
-                  Posición: <strong>{position === 'top' ? 'Arriba' : 'Abajo'}</strong> · Duración:{' '}
-                  <strong>{durationSeconds} s</strong>
-                </p>
-              </div>
-            </div>
-          </header>
-
-          <div class="card-body overlay-preview-body">
-            <div
-              class={`overlay-demo-box is-pos-${position}`}
-              style={{ '--preview-accent': accent }}
-              aria-label="Vista previa visual de la alerta de regalo"
-            >
-              <div class="overlay-demo-card">
-                <div class="overlay-demo-avatar">
-                  <img src="assets/logo.png" alt="" />
-                </div>
-                <div class="overlay-demo-body">
-                  <div class="overlay-demo-top">
-                    <span class="overlay-demo-tag">REGALO</span>
-                    <span class="overlay-demo-coins">100 monedas</span>
-                  </div>
-                  <strong class="overlay-demo-user">Viewer de prueba</strong>
-                  <span class="overlay-demo-detail">envió Galaxia</span>
-                </div>
-                {showGiftImage && (
-                  <div class="overlay-demo-gift-thumb" aria-hidden="true">
-                    <Icon name="gift" />
-                  </div>
-                )}
-              </div>
-            </div>
           </div>
         </section>
       </div>

@@ -1,4 +1,4 @@
-import { render, type TargetedKeyboardEvent } from 'preact';
+import { render, type TargetedKeyboardEvent, type TargetedSubmitEvent } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { SoundEngine } from '../shared/audio-engine';
 import type { SettingsPatch, TiktatoApi } from '../shared/ipc';
@@ -17,6 +17,7 @@ import type {
   JarConfig,
   NormalizedEvent,
   PublicOverlayConfig,
+  ReleaseNotes,
   ResolvedTheme,
   SoundFile,
   ThemePreference,
@@ -24,12 +25,14 @@ import type {
   TtsConfig,
   UpdateStatus
 } from '../shared/types';
+import { formatNumber } from '../shared/utils';
 import {
   ConfirmDialog,
   HelpConnectDialog,
   JarSettingsDialog,
   SettingsDialog,
   SoundsLibraryDialog,
+  WhatsNewDialog,
   type ToastNotice
 } from './components/Dialogs';
 import { Icon, type IconName } from './components/Icons';
@@ -46,9 +49,12 @@ import {
   getResolvedTtsProvider,
   getResolvedVoiceId,
   getSpecificGiftRules,
+  readSavedPlatform,
   resolveClientSound,
   resolveThemePreference,
-  safeRendererImageUrl
+  safeRendererImageUrl,
+  storeSavedPlatform,
+  type BroadcastPlatform
 } from './lib/helpers';
 
 export type TabId = 'sounds' | 'overlay' | 'jar' | 'tts';
@@ -127,11 +133,18 @@ export function App({ apiOverride }: AppProps = {}) {
 
   // Dialogs
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsInitialTab, setSettingsInitialTab] = useState<'general' | 'integrations'>('general');
   const [focusFishInSettings, setFocusFishInSettings] = useState(false);
+  const [broadcastPlatform, setBroadcastPlatform] = useState<BroadcastPlatform>(() =>
+    readSavedPlatform()
+  );
   const [helpOpen, setHelpOpen] = useState(false);
   const [soundsLibOpen, setSoundsLibOpen] = useState(false);
   const [jarSettingsOpen, setJarSettingsOpen] = useState(false);
+  const [whatsNewNotes, setWhatsNewNotes] = useState<ReleaseNotes | null>(null);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
+
+  const usernameInputRef = useRef<HTMLInputElement>(null);
 
   // Toast
   const [toast, setToast] = useState<ToastNotice | null>(null);
@@ -428,6 +441,9 @@ export function App({ apiOverride }: AppProps = {}) {
         if (cancelled) return;
         applyState(initial);
         setUsernameDraft(initial.username || '');
+        if (initial.whatsNew) {
+          setWhatsNewNotes(initial.whatsNew);
+        }
         const configuredTheme: ThemePreference =
           initial.theme === 'light' || initial.theme === 'dark' || initial.theme === 'auto'
             ? initial.theme
@@ -592,12 +608,17 @@ export function App({ apiOverride }: AppProps = {}) {
     }
   };
 
+  const handlePlatformChange = (platform: BroadcastPlatform) => {
+    setBroadcastPlatform(platform);
+    storeSavedPlatform(platform);
+  };
+
   const handleDeleteSound = async (sound: SoundFile) => {
     if (!api) return;
     const confirmed = await confirmAction({
       title: 'Eliminar sonido',
       message: `Se eliminará «${sound.name}». Las reglas que lo usen pasarán a Moneda.`,
-      acceptLabel: 'Eliminar',
+      acceptLabel: 'Eliminar sonido',
       destructive: true
     });
     if (!confirmed) return;
@@ -1064,7 +1085,12 @@ export function App({ apiOverride }: AppProps = {}) {
 
   const conn = deriveConnectionUiState(state?.status);
   const anyDialogOpen =
-    settingsOpen || helpOpen || soundsLibOpen || jarSettingsOpen || Boolean(pendingConfirm);
+    settingsOpen ||
+    helpOpen ||
+    soundsLibOpen ||
+    jarSettingsOpen ||
+    Boolean(whatsNewNotes) ||
+    Boolean(pendingConfirm);
 
   const showUpdateBanner =
     !updateDismissed &&
@@ -1073,12 +1099,29 @@ export function App({ apiOverride }: AppProps = {}) {
       updateStatus.status === 'ready' ||
       updateStatus.status === 'error');
 
+  const handleSessionConnectSubmit = async (e: TargetedSubmitEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    if (conn.disableConnect) return;
+    const cleaned = usernameDraft.trim().replace(/^@/, '');
+    if (!cleaned) {
+      showToast('Escribe el usuario de TikTok que está en directo.', 'error');
+      usernameInputRef.current?.focus();
+      return;
+    }
+    await handleConnect(cleaned);
+  };
+
+  const sidebarStatusSubtext = conn.isConnected
+    ? state?.username
+      ? `@${state.username}`
+      : 'En directo'
+    : conn.message || 'Sin directo activo';
+
   return (
     <div class="app">
-      {/* Toast global cuando no hay diálogos abiertos (los diálogos lo muestran en top-layer) */}
       {toast && !anyDialogOpen && (
         <div
-          class={`toast is-visible ${toast.kind === 'error' ? 'is-error' : ''}`}
+          class={`toast ${toast.kind === 'error' ? 'is-error' : ''}`}
           role="alert"
           aria-live="assertive"
         >
@@ -1086,298 +1129,353 @@ export function App({ apiOverride }: AppProps = {}) {
         </div>
       )}
 
-      {/* Barra lateral */}
       <aside class="app-sidebar" aria-label="Navegación principal">
-        <div class="sidebar-brand">
-          <img class="sidebar-logo" src="assets/logo.png" alt="Logo de TikTato" />
-          <div class="sidebar-brand-text">
-            <h1 class="sidebar-brand-name">TikTato</h1>
-            <span class="sidebar-badge-version">v{state?.appVersion || '2.1.0'}</span>
+        <div class="sidebar-inner">
+          <div class="sidebar-brand">
+            <img class="sidebar-logo" src="assets/logo.png" alt="Logo de TikTato" />
+            <div class="sidebar-brand-text">
+              <span class="sidebar-brand-name">TikTato</span>
+              <span class="sidebar-version">v{state?.appVersion || '2.2.0'}</span>
+            </div>
           </div>
-        </div>
 
-        <div class="sidebar-status-wrap" aria-live="polite">
-          <div class={`status-pill status-${conn.kind}`}>
-            <span class="status-dot" aria-hidden="true" />
-            <span>{conn.label}</span>
+          <div class={`sidebar-status status-${conn.kind}`} aria-live="polite">
+            <span class="sidebar-status-dot" aria-hidden="true" />
+            <div class="sidebar-status-copy">
+              <strong>{conn.label}</strong>
+              <span>{sidebarStatusSubtext}</span>
+            </div>
           </div>
-          {conn.message && (
-            <span
-              class={`connection-message ${conn.isError ? 'is-error' : ''} ${conn.isReconnecting ? 'is-reconnecting' : ''}`}
-            >
-              {conn.message}
-            </span>
-          )}
-        </div>
 
-        <nav class="sidebar-nav" role="tablist" aria-label="Secciones de la aplicación">
-          {TABS.map((tab, index) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                ref={(el) => {
-                  tabButtonRefs.current[tab.id] = el;
-                }}
-                id={`tab-${tab.id}`}
-                class={`nav-tab ${isActive ? 'is-active' : ''}`}
-                role="tab"
-                aria-controls={`panel-${tab.id}`}
-                aria-selected={isActive}
-                tabIndex={isActive ? 0 : -1}
-                type="button"
-                onClick={() => selectTab(tab.id)}
-                onKeyDown={(e) => handleTabKeyDown(index, e)}
-              >
-                <span class="nav-tab-icon">
+          <nav class="sidebar-nav" role="tablist" aria-label="Secciones de la aplicación">
+            {TABS.map((tab, index) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  ref={(el) => {
+                    tabButtonRefs.current[tab.id] = el;
+                  }}
+                  id={`tab-${tab.id}`}
+                  class={`nav-tab ${isActive ? 'is-active' : ''}`}
+                  role="tab"
+                  aria-controls={`panel-${tab.id}`}
+                  aria-selected={isActive}
+                  tabIndex={isActive ? 0 : -1}
+                  type="button"
+                  onClick={() => selectTab(tab.id)}
+                  onKeyDown={(e) => handleTabKeyDown(index, e)}
+                >
                   <Icon name={tab.icon} />
-                </span>
-                <span class="nav-tab-label">{tab.label}</span>
-              </button>
-            );
-          })}
-        </nav>
+                  <span class="nav-tab-label">{tab.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-        <div class="sidebar-foot">
-          <button
-            class="btn-sidebar"
-            type="button"
-            title={
-              themePref === 'auto'
-                ? 'Automático (oscuro de 20:00 a 07:00). Clic para fijar un tema.'
-                : resolvedTheme === 'dark'
-                  ? 'Cambiar a tema claro'
-                  : 'Cambiar a tema oscuro'
-            }
-            onClick={handleToggleSidebarTheme}
-          >
-            <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} />
-            <span>{resolvedTheme === 'dark' ? 'Modo claro' : 'Modo oscuro'}</span>
-            {themePref === 'auto' && <span class="sidebar-theme-auto">AUTO</span>}
-          </button>
+          <div class="sidebar-foot">
+            <button
+              class="sidebar-action"
+              type="button"
+              title={resolvedTheme === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              onClick={handleToggleSidebarTheme}
+            >
+              <Icon name={resolvedTheme === 'dark' ? 'sun' : 'moon'} />
+              <span>{resolvedTheme === 'dark' ? 'Modo claro' : 'Modo oscuro'}</span>
+            </button>
 
-          <button
-            class="btn-sidebar"
-            type="button"
-            disabled={!state}
-            onClick={() => {
-              setFocusFishInSettings(false);
-              setSettingsOpen(true);
-            }}
-          >
-            <Icon name="settings" />
-            <span>Ajustes</span>
-          </button>
+            <button
+              class="sidebar-action"
+              type="button"
+              disabled={!state}
+              onClick={() => {
+                setSettingsInitialTab('general');
+                setFocusFishInSettings(false);
+                setSettingsOpen(true);
+              }}
+            >
+              <Icon name="settings" />
+              <span>Ajustes</span>
+            </button>
 
-          <button
-            class="btn-sidebar"
-            type="button"
-            disabled={!state}
-            onClick={() => setHelpOpen(true)}
-          >
-            <Icon name="help" />
-            <span>Ayuda y conexión</span>
-          </button>
+            <button
+              class="sidebar-action"
+              type="button"
+              disabled={!state}
+              onClick={() => setHelpOpen(true)}
+            >
+              <Icon name="help" />
+              <span>Ayuda y conexión</span>
+            </button>
+          </div>
         </div>
       </aside>
 
-      {/* Contenido principal */}
-      <main class="app-content">
-        {errorBanner && (
-          <div class="error-banner" role="alert">
-            <span>{errorBanner}</span>
-            {api && (
-              <button
-                class="icon-btn"
-                type="button"
-                aria-label="Cerrar error"
-                onClick={() => setErrorBanner('')}
-              >
-                <Icon name="close" />
-              </button>
-            )}
-          </div>
-        )}
-
-        {showUpdateBanner && (
-          <div class="update-banner" role="status">
-            <div class="update-banner-content">
-              <span class="update-banner-icon">
-                <Icon name="update" />
-              </span>
-              <div class="update-banner-text">
-                <strong>
-                  {updateStatus.status === 'ready'
-                    ? `Versión ${updateStatus.version} lista`
-                    : updateStatus.status === 'available'
-                      ? `Nueva versión ${updateStatus.version} disponible`
-                      : updateStatus.status === 'downloading'
-                        ? 'Descargando actualización'
-                        : 'Error de actualización'}
-                </strong>
-                <span>
-                  {updateStatus.status === 'ready'
-                    ? 'Descarga completada. Reinicia TikTato para aplicar los cambios.'
-                    : updateStatus.status === 'available'
-                      ? 'Hay una actualización lista para descargar.'
-                      : updateStatus.status === 'downloading'
-                        ? `Descargando actualización: ${Math.round(Number(updateStatus.percent || 0))}%`
-                        : updateStatus.status === 'error'
-                          ? updateStatus.message
-                          : ''}
+      <div class="app-main">
+        {state && (
+          <header class="session-bar">
+            <form class="session-connect" onSubmit={(e) => void handleSessionConnectSubmit(e)}>
+              <label class="input-prefix" for="username">
+                <span class="prefix-at" aria-hidden="true">
+                  @
                 </span>
+                <input
+                  ref={usernameInputRef}
+                  id="username"
+                  name="username"
+                  type="text"
+                  autocomplete="off"
+                  placeholder="usuario"
+                  maxLength={80}
+                  aria-label="Usuario de TikTok LIVE"
+                  value={usernameDraft}
+                  disabled={conn.disableConnect}
+                  onInput={(e) => setUsernameDraft(e.currentTarget.value)}
+                />
+              </label>
+              {!conn.isConnected && (
+                <button
+                  class="btn btn-primary"
+                  type="submit"
+                  disabled={conn.disableConnect}
+                >
+                  {conn.isConnecting ? (conn.isReconnecting ? 'Buscando…' : 'Conectando…') : 'Conectar'}
+                </button>
+              )}
+              {conn.canDisconnect && (
+                <button
+                  class="btn btn-ghost"
+                  type="button"
+                  onClick={() => void handleDisconnect()}
+                >
+                  Desconectar
+                </button>
+              )}
+            </form>
+
+            <div class="session-stats" aria-label="Resumen de la sesión">
+              <div class="stat-item" title="Espectadores en vivo">
+                <Icon name="eye" className="icon-sm" />
+                <strong>{formatNumber(state.status?.viewerCount || 0)}</strong>
+                <span>Viendo</span>
+              </div>
+              <span class="stat-sep" aria-hidden="true" />
+              <div class="stat-item" title="Regalos recibidos">
+                <Icon name="gift" className="icon-sm" />
+                <strong>{formatNumber(state.stats?.gifts ?? 0)}</strong>
+                <span>Regalos</span>
+              </div>
+              <span class="stat-sep" aria-hidden="true" />
+              <div class="stat-item" title="Monedas acumuladas">
+                <Icon name="coins" className="icon-sm" />
+                <strong>{formatNumber(state.stats?.coins ?? 0)}</strong>
+                <span>Monedas</span>
+              </div>
+              <span class="stat-sep" aria-hidden="true" />
+              <div class="stat-item" title="Nuevos seguidores">
+                <Icon name="follow" className="icon-sm" />
+                <strong>{formatNumber(state.stats?.follows ?? 0)}</strong>
+                <span>Follows</span>
               </div>
             </div>
-            <div class="update-banner-actions">
-              {updateStatus.status === 'downloading' && (
-                <div class="update-progress-wrap" aria-hidden="true">
-                  <div
-                    class="update-progress-bar"
-                    style={{
-                      width: `${Math.max(0, Math.min(100, Math.round(Number(updateStatus.percent || 0))))}%`
-                    }}
-                  />
-                </div>
-              )}
-              {(updateStatus.status === 'available' || updateStatus.status === 'error') && (
+          </header>
+        )}
+
+        <main class="workspace">
+          {errorBanner && (
+            <div class="error-banner" role="alert">
+              <span>{errorBanner}</span>
+              {api && (
                 <button
-                  class="btn btn-primary btn-small"
+                  class="icon-btn"
                   type="button"
-                  disabled={downloadingUpdate}
-                  onClick={() => void handleDownloadUpdate()}
+                  aria-label="Cerrar error"
+                  onClick={() => setErrorBanner('')}
                 >
-                  {downloadingUpdate
-                    ? 'Descargando…'
-                    : updateStatus.status === 'error'
-                      ? 'Reintentar'
-                      : 'Descargar'}
+                  <Icon name="close" />
                 </button>
               )}
-              {updateStatus.status === 'ready' && (
-                <button
-                  class="btn btn-success btn-small"
-                  type="button"
-                  disabled={installingUpdate}
-                  onClick={() => void handleInstallUpdate()}
-                >
-                  {installingUpdate ? 'Instalando…' : 'Reiniciar e instalar'}
-                </button>
-              )}
-              <button
-                class="icon-btn"
-                type="button"
-                title="Cerrar aviso"
-                aria-label="Cerrar aviso de actualización"
-                onClick={() => setUpdateDismissed(true)}
-              >
-                <Icon name="close" />
-              </button>
             </div>
-          </div>
-        )}
+          )}
 
-        {!api ? (
-          <section class="card card-empty-boot">
-            <img class="boot-logo" src="assets/logo.png" alt="TikTato" />
-            <h2>TikTato debe abrirse desde la aplicación de escritorio</h2>
-            <p>
-              No se detectó el puente de Electron (<code>window.tiktato</code>). Abre TikTato desde
-              su acceso directo o con <code>npm start</code>.
-            </p>
-          </section>
-        ) : loading || !state ? (
-          <section class="card card-empty-boot">
-            <img class="boot-logo" src="assets/logo.png" alt="TikTato" />
-            <h2>Cargando TikTato…</h2>
-            <p>Preparando tu configuración, sonidos y catálogo de regalos.</p>
-          </section>
-        ) : (
-          <>
-            {activeTab === 'sounds' && (
-              <SoundsView
-                state={state}
-                usernameDraft={usernameDraft}
-                onUsernameDraftChange={setUsernameDraft}
-                onConnect={(username) => handleConnect(username)}
-                onDisconnect={handleDisconnect}
-                onSaveRules={handleSaveRules}
-                onToggleStreakRepeat={(enabled) =>
-                  updateSettings({ soundsPlayEveryStreak: enabled })
-                }
-                onImportSound={handleImportSound}
-                onPreviewSound={handlePreviewSound}
-                onRefreshGifts={handleRefreshGifts}
-                onOpenSoundsLibrary={() => setSoundsLibOpen(true)}
-                onTestEvent={handleTestEvent}
-                onConfirm={confirmAction}
-                onShowToast={showToast}
-              />
-            )}
+          {showUpdateBanner && (
+            <div class="update-banner" role="status">
+              <div class="update-banner-content">
+                <span class="update-banner-icon">
+                  <Icon name="update" />
+                </span>
+                <div class="update-banner-text">
+                  <strong>
+                    {updateStatus.status === 'ready'
+                      ? `Versión ${updateStatus.version} lista`
+                      : updateStatus.status === 'available'
+                        ? `Nueva versión ${updateStatus.version} disponible`
+                        : updateStatus.status === 'downloading'
+                          ? 'Descargando actualización'
+                          : 'Error de actualización'}
+                  </strong>
+                  <span>
+                    {updateStatus.status === 'ready'
+                      ? 'Descarga completada. Reinicia TikTato para aplicar los cambios.'
+                      : updateStatus.status === 'available'
+                        ? 'Hay una actualización lista para descargar.'
+                        : updateStatus.status === 'downloading'
+                          ? `Descargando actualización: ${Math.round(Number(updateStatus.percent || 0))}%`
+                          : updateStatus.status === 'error'
+                            ? updateStatus.message
+                            : ''}
+                  </span>
+                </div>
+              </div>
+              <div class="update-banner-actions">
+                {updateStatus.status === 'downloading' && (
+                  <div class="update-progress-wrap" aria-hidden="true">
+                    <div
+                      class="update-progress-bar"
+                      style={{
+                        width: `${Math.max(0, Math.min(100, Math.round(Number(updateStatus.percent || 0))))}%`
+                      }}
+                    />
+                  </div>
+                )}
+                {(updateStatus.status === 'available' || updateStatus.status === 'error') && (
+                  <button
+                    class="btn btn-primary btn-sm"
+                    type="button"
+                    disabled={downloadingUpdate}
+                    onClick={() => void handleDownloadUpdate()}
+                  >
+                    {downloadingUpdate
+                      ? 'Descargando…'
+                      : updateStatus.status === 'error'
+                        ? 'Reintentar'
+                        : 'Descargar'}
+                  </button>
+                )}
+                {updateStatus.status === 'ready' && (
+                  <button
+                    class="btn btn-success btn-sm"
+                    type="button"
+                    disabled={installingUpdate}
+                    onClick={() => void handleInstallUpdate()}
+                  >
+                    {installingUpdate ? 'Instalando…' : 'Reiniciar e instalar'}
+                  </button>
+                )}
+                <button
+                  class="icon-btn"
+                  type="button"
+                  title="Cerrar aviso"
+                  aria-label="Cerrar aviso de actualización"
+                  onClick={() => setUpdateDismissed(true)}
+                >
+                  <Icon name="close" />
+                </button>
+              </div>
+            </div>
+          )}
 
-            {activeTab === 'overlay' && (
-              <OverlayView
-                state={state}
-                onUpdateOverlay={(patch: Partial<PublicOverlayConfig>) =>
-                  updateSettings({ overlay: patch })
-                }
-                onOpenOverlayStudio={handleOpenOverlayStudio}
-                onCopyOverlayUrl={handleCopyOverlayUrl}
-                onOpenOverlayBrowser={handleOpenOverlayBrowser}
-                onTestGift={() => handleTestEvent('gift')}
-              />
-            )}
+          {!api ? (
+            <section class="surface-box boot-state">
+              <img class="boot-logo" src="assets/logo.png" alt="TikTato" />
+              <h2>TikTato debe abrirse desde la aplicación de escritorio</h2>
+              <p>
+                No se detectó el puente de Electron (<code>window.tiktato</code>). Abre TikTato desde su acceso directo o con <code>npm start</code>.
+              </p>
+            </section>
+          ) : loading || !state ? (
+            <section class="surface-box boot-state">
+              <img class="boot-logo" src="assets/logo.png" alt="TikTato" />
+              <h2>Cargando TikTato…</h2>
+              <p>Preparando configuración, sonidos y catálogo de regalos.</p>
+            </section>
+          ) : (
+            <>
+              {activeTab === 'sounds' && (
+                <SoundsView
+                  state={state}
+                  onSaveRules={handleSaveRules}
+                  onImportSound={handleImportSound}
+                  onPreviewSound={handlePreviewSound}
+                  onRefreshGifts={handleRefreshGifts}
+                  onOpenSoundsLibrary={() => setSoundsLibOpen(true)}
+                  onOpenAudioSettings={() => {
+                    setSettingsInitialTab('general');
+                    setFocusFishInSettings(false);
+                    setSettingsOpen(true);
+                  }}
+                  onTestEvent={handleTestEvent}
+                  onConfirm={confirmAction}
+                  onShowToast={showToast}
+                />
+              )}
 
-            {activeTab === 'jar' && (
-              <JarView
-                state={state}
-                onUpdateJar={(patch: Partial<JarConfig>, msg?: string) =>
-                  updateSettings({ jar: patch }, msg)
-                }
-                onOpenJarStudio={handleOpenJarStudio}
-                onCopyJarUrl={handleCopyJarUrl}
-                onOpenJarBrowser={handleOpenJarBrowser}
-                onOpenJarSettings={() => setJarSettingsOpen(true)}
-                onTestJarGift={handleTestJarGift}
-                onResetJar={handleResetJar}
-              />
-            )}
+              {activeTab === 'overlay' && (
+                <OverlayView
+                  state={state}
+                  platform={broadcastPlatform}
+                  onPlatformChange={handlePlatformChange}
+                  onUpdateOverlay={(patch: Partial<PublicOverlayConfig>) =>
+                    updateSettings({ overlay: patch })
+                  }
+                  onOpenOverlayStudio={handleOpenOverlayStudio}
+                  onCopyOverlayUrl={handleCopyOverlayUrl}
+                  onOpenOverlayBrowser={handleOpenOverlayBrowser}
+                  onTestGift={() => handleTestEvent('gift')}
+                />
+              )}
 
-            {activeTab === 'tts' && (
-              <TtsView
-                state={state}
-                queueState={ttsQueueState}
-                fishKeyStatus={fishKeyStatus}
-                onUpdateTts={(patch: Partial<TtsConfig>, msg?: string) =>
-                  updateSettings({ tts: patch }, msg)
-                }
-                onSaveFishKey={handleSaveFishKey}
-                onTestFishKey={handleTestFishKey}
-                onClearFishCache={handleClearFishCache}
-                onListFishVoices={(query) => api.fishListVoices(query)}
-                onSynthesizeFish={(req) => api.fishSynthesize(req)}
-                onOpenSettingsForFish={() => {
-                  setFocusFishInSettings(true);
-                  setSettingsOpen(true);
-                }}
-                onTestTts={handleTestTts}
-                onSkipTts={handleSkipTts}
-                onToggleMuteTts={handleToggleMuteTts}
-                onShowToast={showToast}
-              />
-            )}
-          </>
-        )}
+              {activeTab === 'jar' && (
+                <JarView
+                  state={state}
+                  platform={broadcastPlatform}
+                  onPlatformChange={handlePlatformChange}
+                  onUpdateJar={(patch: Partial<JarConfig>, msg?: string) =>
+                    updateSettings({ jar: patch }, msg)
+                  }
+                  onOpenJarStudio={handleOpenJarStudio}
+                  onCopyJarUrl={handleCopyJarUrl}
+                  onOpenJarBrowser={handleOpenJarBrowser}
+                  onOpenJarSettings={() => setJarSettingsOpen(true)}
+                  onTestJarGift={handleTestJarGift}
+                  onResetJar={handleResetJar}
+                />
+              )}
 
-        <footer class="footer">
-          <span>TikTato · Software libre y gratuito para TikTok LIVE</span>
-        </footer>
-      </main>
+              {activeTab === 'tts' && (
+                <TtsView
+                  state={state}
+                  queueState={ttsQueueState}
+                  fishKeyStatus={fishKeyStatus}
+                  onUpdateTts={(patch: Partial<TtsConfig>, msg?: string) =>
+                    updateSettings({ tts: patch }, msg)
+                  }
+                  onSaveFishKey={handleSaveFishKey}
+                  onTestFishKey={handleTestFishKey}
+                  onClearFishCache={handleClearFishCache}
+                  onListFishVoices={(query) => api.fishListVoices(query)}
+                  onSynthesizeFish={(req) => api.fishSynthesize(req)}
+                  onOpenSettingsForFish={() => {
+                    setSettingsInitialTab('integrations');
+                    setFocusFishInSettings(true);
+                    setSettingsOpen(true);
+                  }}
+                  onTestTts={handleTestTts}
+                  onSkipTts={handleSkipTts}
+                  onToggleMuteTts={handleToggleMuteTts}
+                  onShowToast={showToast}
+                />
+              )}
+            </>
+          )}
+        </main>
+      </div>
 
-      {/* Modales */}
       {state && (
         <>
           <SettingsDialog
             open={settingsOpen}
+            initialTab={settingsInitialTab}
             state={state}
             themePreference={themePref}
             fishKeyStatus={fishKeyStatus}
@@ -1392,6 +1490,9 @@ export function App({ apiOverride }: AppProps = {}) {
             onMasterVolumeChange={(vol) => void updateSettings({ masterVolume: vol })}
             onPlayInDashboardChange={(enabled) =>
               void updateSettings({ playInDashboard: enabled })
+            }
+            onToggleStreakRepeat={(enabled) =>
+              void updateSettings({ soundsPlayEveryStreak: enabled })
             }
             onSaveFishKey={handleSaveFishKey}
             onTestFishKey={handleTestFishKey}
@@ -1452,10 +1553,19 @@ export function App({ apiOverride }: AppProps = {}) {
         open={Boolean(pendingConfirm)}
         title={pendingConfirm?.title || 'Confirmar acción'}
         message={pendingConfirm?.message || ''}
-        acceptLabel={pendingConfirm?.acceptLabel || 'Aceptar'}
+        acceptLabel={pendingConfirm?.acceptLabel || 'Confirmar'}
         destructive={pendingConfirm?.destructive !== false}
         onCancel={() => resolveConfirm(false)}
         onAccept={() => resolveConfirm(true)}
+      />
+
+      <WhatsNewDialog
+        open={Boolean(whatsNewNotes)}
+        notes={whatsNewNotes}
+        onClose={() => {
+          setWhatsNewNotes(null);
+          void updateSettings({ dismissWhatsNew: true });
+        }}
       />
     </div>
   );

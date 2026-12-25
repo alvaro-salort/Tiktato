@@ -308,6 +308,7 @@ export interface AppConfig {
   sounds: SoundFile[];
   soundsPlayEveryStreak: boolean;
   discord: DiscordConfig;
+  lastSeenVersion: string;
 }
 
 export interface PublicConfig {
@@ -453,6 +454,17 @@ export interface StateVersions {
   tts: number;
 }
 
+export interface ReleaseNoteItem {
+  label: string;
+  text: string;
+}
+
+export interface ReleaseNotes {
+  version: string;
+  title: string;
+  items: readonly ReleaseNoteItem[];
+}
+
 export interface AppState extends PublicConfig {
   appVersion: string;
   jarUrl: string;
@@ -462,6 +474,7 @@ export interface AppState extends PublicConfig {
   activity: ActivityItem[];
   versions: StateVersions;
   gifts?: GiftCatalogItem[];
+  whatsNew?: ReleaseNotes | null;
 }
 
 export type UpdateStatus =

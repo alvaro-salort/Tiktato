@@ -38,12 +38,14 @@ import type {
   JarState,
   NormalizedEvent,
   PlayableSound,
+  ReleaseNotes,
   SoundFile,
   StateVersions,
   StreamEvent,
   StudioBg,
   ThemePreference
 } from '../shared/types';
+import { resolveWhatsNew } from '../shared/changelog';
 import { BUILTIN_SOUNDS, clampNumber, isNightTime } from '../shared/utils';
 import {
   createEventPipeline,
@@ -69,6 +71,7 @@ import { OverlayServer } from './overlay-server';
 import {
   buildPublicConfig,
   buildPublicJar,
+  configPath,
   createDefaultConfig,
   createDefaultJarState,
   deleteSoundFile,
@@ -134,6 +137,7 @@ let lastOverlayStudioBg: StudioBg = 'green';
 
 let config: AppConfig = createDefaultConfig();
 let jarState: JarState = createDefaultJarState();
+let pendingWhatsNew: ReleaseNotes | null = null;
 let overlayServer: OverlayServer | null = null;
 let tiktok: TikTokService | null = null;
 let updaterApi: UpdaterApi | null = null;
@@ -334,7 +338,8 @@ function publicState({ includeGifts = true }: { includeGifts?: boolean } = {}): 
       uniqueUsers: stats.uniqueUsers.size
     },
     activity: recentActivity,
-    versions: { ...stateVersions }
+    versions: { ...stateVersions },
+    whatsNew: pendingWhatsNew
   };
   if (includeGifts) {
     payload.gifts = getActiveCatalog();
@@ -684,6 +689,7 @@ function applySettings(patch: SettingsPatch | null | undefined): void {
     updateOverlayConfig();
   }
   if (typeof patch.playInDashboard === 'boolean') config.playInDashboard = patch.playInDashboard;
+  if (patch.dismissWhatsNew === true) pendingWhatsNew = null;
 
   if (patch.overlay && typeof patch.overlay === 'object') {
     const overlay = patch.overlay;
@@ -1746,7 +1752,18 @@ async function bootstrap(): Promise<void> {
   logger = createLogger(userDataDir);
   logger.info(`TikTato ${app.getVersion()} iniciando en ${userDataDir}`);
 
+  const hadConfigBeforeLoad = fs.existsSync(configPath(userDataDir));
   config = loadConfig(userDataDir);
+  const currentVersion = app.getVersion();
+  pendingWhatsNew = resolveWhatsNew({
+    previousSeenVersion: config.lastSeenVersion,
+    currentVersion,
+    isExistingInstall: hadConfigBeforeLoad
+  });
+  if (config.lastSeenVersion !== currentVersion) {
+    config.lastSeenVersion = currentVersion;
+    config = saveConfig(userDataDir, config);
+  }
   jarState = loadJarState(userDataDir);
   fishAudio = new FishAudioService({ userDataDir, logger });
   loadGiftsCatalog(userDataDir);

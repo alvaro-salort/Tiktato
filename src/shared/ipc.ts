@@ -98,6 +98,7 @@ export interface SettingsPatch {
   clearSession?: boolean;
   fishApiKey?: string;
   clearFishApiKey?: boolean;
+  dismissWhatsNew?: boolean;
 }
 
 export interface ConnectPayload {

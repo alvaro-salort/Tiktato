@@ -28,7 +28,13 @@ export type IconName =
   | 'check'
   | 'update'
   | 'upload'
-  | 'shield';
+  | 'shield'
+  | 'plus'
+  | 'chevronRight'
+  | 'search'
+  | 'library'
+  | 'folder'
+  | 'sliders';
 
 interface IconProps {
   name: IconName;
@@ -37,396 +43,281 @@ interface IconProps {
 
 export function Icon({ name, className = '' }: IconProps) {
   const cls = className ? `icon ${className}` : 'icon';
+  const common = {
+    class: cls,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    'stroke-width': '1.8',
+    'stroke-linecap': 'round' as const,
+    'stroke-linejoin': 'round' as const,
+    'aria-hidden': true
+  };
+
   switch (name) {
     case 'music':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <path
-            d="M128,168a32,32,0,1,1-32-32h32V40l88,24V144a32,32,0,1,1-32-32h32V79.27L128,55.27Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
+        <svg {...common}>
+          <path d="M9 18V5l12-2v13" />
+          <circle cx="6" cy="18" r="3" />
+          <circle cx="18" cy="16" r="3" />
         </svg>
       );
     case 'monitor':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <rect
-            x="32"
-            y="48"
-            width="192"
-            height="144"
-            rx="16"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
-          <line
-            x1="160"
-            y1="224"
-            x2="96"
-            y2="224"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
-          <line
-            x1="128"
-            y1="192"
-            x2="128"
-            y2="224"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
+        <svg {...common}>
+          <rect x="2" y="3" width="20" height="14" rx="2" />
+          <line x1="8" y1="21" x2="16" y2="21" />
+          <line x1="12" y1="17" x2="12" y2="21" />
         </svg>
       );
     case 'coins':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <circle
-            cx="96"
-            cy="128"
-            r="56"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
-          <path
-            d="M128,88.42A56,56,0,1,1,128,167.58"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
-          <path
-            d="M160,88.42A56,56,0,1,1,160,167.58"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
+        <svg {...common}>
+          <circle cx="8" cy="10" r="6" />
+          <path d="M18.09 10.37A6 6 0 1 1 10.34 18" />
+          <path d="M7 8h1v4" />
         </svg>
       );
     case 'volume':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <path
-            d="M152,40V216L80,160H32a8,8,0,0,1-8-8V104a8,8,0,0,1,8-8H80L152,40Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
-          <path
-            d="M192,104a40,40,0,0,1,0,48M216,80a80,80,0,0,1,0,96"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
+        <svg {...common}>
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
         </svg>
       );
     case 'moon':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <path
-            d="M216,112.11a96,96,0,1,1-104-96,96.16,96.16,0,0,0,104,96Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
+        <svg {...common}>
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
         </svg>
       );
     case 'sun':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <circle
-            cx="128"
-            cy="128"
-            r="56"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
-          <line x1="128" y1="32" x2="128" y2="16" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <line x1="128" y1="240" x2="128" y2="224" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <line x1="32" y1="128" x2="16" y2="128" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <line x1="240" y1="128" x2="224" y2="128" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <line x1="60" y1="60" x2="48" y2="48" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <line x1="196" y1="60" x2="208" y2="48" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <line x1="60" y1="196" x2="48" y2="208" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <line x1="196" y1="196" x2="208" y2="208" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
+        <svg {...common}>
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
         </svg>
       );
     case 'settings':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <circle cx="128" cy="128" r="40" fill="none" stroke="currentColor" stroke-width="16" />
-          <path
-            d="M232,120H214.28a86.69,86.69,0,0,0-8.31-20l12.56-12.56a8,8,0,0,0,0-11.31l-17-17a8,8,0,0,0-11.31,0L177.66,71.69a86.69,86.69,0,0,0-20-8.31V45.65A8,8,0,0,0,150,37.66H126a8,8,0,0,0-7.66,8v17.73a86.69,86.69,0,0,0-20,8.31L85.78,59.14a8,8,0,0,0-11.31,0l-17,17a8,8,0,0,0,0,11.31L70,99.98a86.69,86.69,0,0,0-8.31,20H44a8,8,0,0,0-8,8v24a8,8,0,0,0,8,8H61.69a86.69,86.69,0,0,0,8.31,20L57.44,192.54a8,8,0,0,0,0,11.31l17,17a8,8,0,0,0,11.31,0L98.31,208.29a86.69,86.69,0,0,0,20,8.31v17.75a8,8,0,0,0,7.66,8h24a8,8,0,0,0,8-7.66V216.6a86.69,86.69,0,0,0,20-8.31l12.56,12.56a8,8,0,0,0,11.31,0l17-17a8,8,0,0,0,0-11.31l-12.56-12.56a86.69,86.69,0,0,0,8.31-20H232a8,8,0,0,0,8-8V128A8,8,0,0,0,232,120Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
+        <svg {...common}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
         </svg>
       );
     case 'help':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <circle cx="128" cy="128" r="96" fill="none" stroke="currentColor" stroke-width="16" />
-          <circle cx="128" cy="180" r="12" fill="currentColor" />
-          <path
-            d="M128,144v-8a28,28,0,1,0-28-28"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
+        <svg {...common}>
+          <circle cx="12" cy="12" r="10" />
+          <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+          <circle cx="12" cy="17" r="0.6" fill="currentColor" stroke="none" />
         </svg>
       );
     case 'eye':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <path
-            d="M128,56C48,56,16,128,16,128s32,72,112,72,112-72,112-72S208,56,128,56Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
-          <circle cx="128" cy="128" r="36" fill="none" stroke="currentColor" stroke-width="16" />
+        <svg {...common}>
+          <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z" />
+          <circle cx="12" cy="12" r="3" />
         </svg>
       );
     case 'gift':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <rect x="40" y="80" width="176" height="48" rx="8" fill="none" stroke="currentColor" stroke-width="16" />
-          <path d="M128,80V208M192,128v80H64V128" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M128,80H92a28,28,0,1,1,28-28V80Zm0,0h36a28,28,0,1,0-28-28V80Z" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+        <svg {...common}>
+          <rect x="3" y="8" width="18" height="4" rx="1" />
+          <path d="M12 8v13M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+          <path d="M7.5 8a2.5 2.5 0 1 1 4.5-1.5V8M16.5 8a2.5 2.5 0 1 0-4.5-1.5V8" />
         </svg>
       );
     case 'follow':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <path
-            d="M104,136A56,56,0,1,0,48,80,56.06,56.06,0,0,0,104,136Zm0,32c-39.76,0-72,21.49-72,48a8,8,0,0,0,8,8H168a8,8,0,0,0,8-8C176,189.49,143.76,168,104,168Zm96-56v32m16-16H184"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
+        <svg {...common}>
+          <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="8.5" cy="7" r="4" />
+          <line x1="20" y1="8" x2="20" y2="14" />
+          <line x1="23" y1="11" x2="17" y2="11" />
         </svg>
       );
     case 'share':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <circle cx="64" cy="128" r="32" fill="none" stroke="currentColor" stroke-width="16" />
-          <circle cx="176" cy="64" r="32" fill="none" stroke="currentColor" stroke-width="16" />
-          <circle cx="176" cy="192" r="32" fill="none" stroke="currentColor" stroke-width="16" />
-          <line x1="91.68" y1="114.16" x2="148.32" y2="77.84" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <line x1="91.68" y1="141.84" x2="148.32" y2="178.16" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
+        <svg {...common}>
+          <circle cx="18" cy="5" r="3" />
+          <circle cx="6" cy="12" r="3" />
+          <circle cx="18" cy="19" r="3" />
+          <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+          <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
         </svg>
       );
     case 'like':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <path
-            d="M178,32c-20.65,0-38.73,8.88-50,23.89C116.73,40.88,98.65,32,78,32A62.07,62.07,0,0,0,16,94c0,70,104,130,112,130s112-60,112-130A62.07,62.07,0,0,0,178,32Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
+        <svg {...common}>
+          <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" />
         </svg>
       );
     case 'chat':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <path
-            d="M45.42,176.64A95.88,95.88,0,0,1,32,128C32,74.98,74.98,32,128,32s96,42.98,96,96-42.98,96-96,96a95.88,95.88,0,0,1-48.64-13.42L32,224Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
-          <circle cx="88" cy="128" r="12" fill="currentColor" />
-          <circle cx="128" cy="128" r="12" fill="currentColor" />
-          <circle cx="168" cy="128" r="12" fill="currentColor" />
+        <svg {...common}>
+          <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
         </svg>
       );
     case 'bolt':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <polygon
-            points="160 16 48 144 120 144 96 240 208 112 136 112 160 16"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
+        <svg {...common}>
+          <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
         </svg>
       );
     case 'play':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <polygon points="80 40 200 128 80 216 80 40" fill="currentColor" />
+        <svg {...common}>
+          <polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none" />
         </svg>
       );
     case 'stop':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <rect x="64" y="64" width="128" height="128" rx="16" fill="currentColor" />
+        <svg {...common}>
+          <rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor" stroke="none" />
         </svg>
       );
     case 'edit':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <path
-            d="M96,216H48a8,8,0,0,1-8-8V160L168,32a24,24,0,0,1,34,0l22,22a24,24,0,0,1,0,34Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
-          <line x1="144" y1="56" x2="200" y2="112" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
+        <svg {...common}>
+          <path d="M12 20h9" />
+          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
         </svg>
       );
     case 'trash':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <line x1="216" y1="56" x2="40" y2="56" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <line x1="104" y1="104" x2="104" y2="168" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <line x1="152" y1="104" x2="152" y2="168" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <path d="M200,56V208a8,8,0,0,1-8,8H64a8,8,0,0,1-8-8V56" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M168,56V40a16,16,0,0,0-16-16H104A16,16,0,0,0,88,40V56" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+        <svg {...common}>
+          <path d="M3 6h18" />
+          <path d="M8 6V4h8v2" />
+          <path d="M19 6l-1 14H6L5 6" />
         </svg>
       );
     case 'close':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <line x1="200" y1="56" x2="56" y2="200" stroke="currentColor" stroke-width="18" stroke-linecap="round" />
-          <line x1="200" y1="200" x2="56" y2="56" stroke="currentColor" stroke-width="18" stroke-linecap="round" />
+        <svg {...common}>
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
         </svg>
       );
     case 'star':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <polygon
-            points="128 24 159.4 89.2 232 99.6 179.5 150.4 192 222.4 128 188.2 64 222.4 76.5 150.4 24 99.6 96.6 89.2 128 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="18"
-          />
+        <svg {...common}>
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
         </svg>
       );
     case 'starFilled':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
+        <svg {...common}>
           <polygon
-            points="128 24 159.4 89.2 232 99.6 179.5 150.4 192 222.4 128 188.2 64 222.4 76.5 150.4 24 99.6 96.6 89.2 128 24"
+            points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
             fill="currentColor"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="14"
           />
         </svg>
       );
     case 'refresh':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <polyline points="176 48 216 48 216 88" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="M216,128a88,88,0,1,1-25.77-62.23L216,88" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+        <svg {...common}>
+          <polyline points="23 4 23 10 17 10" />
+          <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
         </svg>
       );
     case 'copy':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <rect x="88" y="88" width="128" height="128" rx="12" fill="none" stroke="currentColor" stroke-width="16" />
-          <path d="M168,88V52a12,12,0,0,0-12-12H52A12,12,0,0,0,40,52V156a12,12,0,0,0,12,12H88" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
+        <svg {...common}>
+          <rect x="9" y="9" width="13" height="13" rx="2" />
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
         </svg>
       );
     case 'external':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <polyline points="152 40 216 40 216 104" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
-          <line x1="112" y1="144" x2="216" y2="40" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <path d="M184,144v64a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V80a8,8,0,0,1,8-8h64" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+        <svg {...common}>
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          <polyline points="15 3 21 3 21 9" />
+          <line x1="10" y1="14" x2="21" y2="3" />
         </svg>
       );
     case 'window':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <rect x="32" y="48" width="192" height="160" rx="16" fill="none" stroke="currentColor" stroke-width="16" />
-          <line x1="32" y1="96" x2="224" y2="96" stroke="currentColor" stroke-width="16" />
-          <circle cx="68" cy="72" r="8" fill="currentColor" />
-          <circle cx="96" cy="72" r="8" fill="currentColor" />
+        <svg {...common}>
+          <rect x="3" y="4" width="18" height="16" rx="2" />
+          <line x1="3" y1="9" x2="21" y2="9" />
         </svg>
       );
     case 'check':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <polyline points="48 136 104 192 216 72" fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round" />
+        <svg {...common}>
+          <polyline points="20 6 9 17 4 12" />
         </svg>
       );
     case 'update':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <circle cx="128" cy="128" r="96" fill="none" stroke="currentColor" stroke-width="16" />
-          <polyline points="92 128 128 164 164 128" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
-          <line x1="128" y1="88" x2="128" y2="164" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
+        <svg {...common}>
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="8 12 12 16 16 12" />
+          <line x1="12" y1="8" x2="12" y2="16" />
         </svg>
       );
     case 'upload':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <polyline points="88 88 128 48 168 88" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
-          <line x1="128" y1="48" x2="128" y2="160" stroke="currentColor" stroke-width="16" stroke-linecap="round" />
-          <path d="M216,152v56a8,8,0,0,1-8,8H48a8,8,0,0,1-8-8V152" fill="none" stroke="currentColor" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" />
+        <svg {...common}>
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+          <polyline points="17 8 12 3 7 8" />
+          <line x1="12" y1="3" x2="12" y2="15" />
         </svg>
       );
     case 'shield':
       return (
-        <svg class={cls} viewBox="0 0 256 256" aria-hidden="true">
-          <path
-            d="M40,114.79V56a8,8,0,0,1,8-8H208a8,8,0,0,1,8,8v58.79c0,84.15-71.43,111.83-85.54,116.51a7.54,7.54,0,0,1-4.92,0C111.43,226.62,40,198.94,40,114.79Z"
-            fill="none"
-            stroke="currentColor"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            stroke-width="16"
-          />
+        <svg {...common}>
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        </svg>
+      );
+    case 'plus':
+      return (
+        <svg {...common}>
+          <line x1="12" y1="5" x2="12" y2="19" />
+          <line x1="5" y1="12" x2="19" y2="12" />
+        </svg>
+      );
+    case 'chevronRight':
+      return (
+        <svg {...common}>
+          <polyline points="9 18 15 12 9 6" />
+        </svg>
+      );
+    case 'search':
+      return (
+        <svg {...common}>
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+      );
+    case 'library':
+      return (
+        <svg {...common}>
+          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+        </svg>
+      );
+    case 'folder':
+      return (
+        <svg {...common}>
+          <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
+        </svg>
+      );
+    case 'sliders':
+      return (
+        <svg {...common}>
+          <line x1="4" y1="21" x2="4" y2="14" />
+          <line x1="4" y1="10" x2="4" y2="3" />
+          <line x1="12" y1="21" x2="12" y2="12" />
+          <line x1="12" y1="8" x2="12" y2="3" />
+          <line x1="20" y1="21" x2="20" y2="16" />
+          <line x1="20" y1="12" x2="20" y2="3" />
+          <line x1="1" y1="14" x2="7" y2="14" />
+          <line x1="9" y1="8" x2="15" y2="8" />
+          <line x1="17" y1="16" x2="23" y2="16" />
         </svg>
       );
   }
