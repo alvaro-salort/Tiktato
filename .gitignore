@@ -19,3 +19,5 @@ builder-effective-config.yaml
 builder-debug.yml
 .opencodereview/
 Desktop.ini
+brag-output/
+brag-output-*/

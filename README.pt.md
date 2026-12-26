@@ -10,6 +10,10 @@ App de desktop gratuito e de código aberto para Windows. Conecte sua live do Ti
 
 > Projeto independente sob GPLv3, sem afiliação com o TikTok. Use apenas em lives e contas que você tenha direito de gerenciar.
 
+[![Showcase do TikTato](docs/showcase-poster.jpg)](docs/showcase~2.mp4)
+
+> ▶ [Assistir ao vídeo showcase (com som)](docs/showcase~2.mp4)
+
 ## Baixar
 
 - [Instalador para Windows (NSIS, com atualizações automáticas)](https://github.com/alvaro-salort/Tiktato/releases/latest)
