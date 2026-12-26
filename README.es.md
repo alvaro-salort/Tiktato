@@ -10,9 +10,7 @@ App de escritorio gratuita y de código abierto para Windows. Conecta tu directo
 
 > Proyecto independiente bajo GPLv3, sin afiliación con TikTok. Úsalo solo en directos y cuentas que tengas derecho a gestionar.
 
-[![Showcase de TikTato](docs/showcase-poster.jpg)](docs/showcase~2.mp4)
-
-> ▶ [Ver el video showcase (con sonido)](docs/showcase~2.mp4)
+https://github.com/user-attachments/assets/fb693863-e787-4547-8f74-b3e6f6bd7407
 
 ## Descargar
 

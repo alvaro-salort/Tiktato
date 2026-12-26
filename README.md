@@ -10,9 +10,7 @@ Free, open-source desktop app for Windows. Connect your TikTok LIVE stream to re
 
 > Independent project under GPLv3, not affiliated with TikTok. Only use it on streams and accounts you have the right to manage.
 
-[![TikTato Showcase](docs/showcase-poster.jpg)](docs/showcase~2.mp4)
-
-> ▶ [Watch the showcase video (with sound)](docs/showcase~2.mp4)
+https://github.com/user-attachments/assets/fb693863-e787-4547-8f74-b3e6f6bd7407
 
 ## Download
 
